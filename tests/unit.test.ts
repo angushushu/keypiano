@@ -8,18 +8,20 @@ import { assignFingering, computeActiveEvents, keysForEvent } from '../hooks/use
 import { assignPiece, planPiece, noteEndTimes, suggestOctave } from '../services/autoFingering';
 import { heldTranspose } from '../hooks/useKeyboardInput';
 import { KEYMAP_PRESETS } from '../constants';
+import { PIANO_KEYS, WHITE_KEY_PCT } from '../services/pianoLayout';
 import { THEMES, ThemePalette, themeCssVariables } from '../theme';
-import { INSTRUMENTS, INSTRUMENT_LEVEL_DB, dbToGain, softClipCurve, velocityToGain } from '../services/audioEngine';
+import { INSTRUMENT_GROUPS, INSTRUMENTS, INSTRUMENT_LEVEL_DB, dbToGain, softClipCurve, velocityToGain } from '../services/audioEngine';
 import { initialRecordingState, recordingReducer } from '../hooks/useRecordingState';
 import { TRANSLATIONS, Language } from '../i18n';
 import { SAMPLE_SOURCES, SampleLibrary, getSampleBaseUrl, isSampleSourceID } from '../services/sampleSources';
 import { trackEvent } from '../services/analytics';
 import { closeOpenNotes, sanitizeEvents, selectTakesToPrune, summarizeEvents } from '../services/takeStore';
-import { findNextGate, isGateSatisfied, isWithinGateWindow, remainingNotes, withHit } from '../services/waitGate';
+import { findNextGate, isGateSatisfied, remainingNotes, withHit } from '../services/waitGate';
 import { GUIDE_NOW, GUIDE_STEPS, approachLevel, buildPracticeGuide, guideFillOpacity, holdingEntries, nextPracticePitches, nowEntries, sameLevels, upcomingEntries } from '../services/practiceGuide';
 import { audioEngineTests } from './audioEngine.test';
 import { pianoRollTests } from './pianoRoll.test';
 import { recordingClockTests } from './recordingClock.test';
+import { learningTests } from './learning.test';
 
 type TestCase = {
   name: string;
@@ -315,15 +317,6 @@ test('a wait gate is satisfied only when every chord note has been pressed', () 
   assert.equal(remainingNotes(half), 1);
   assert.equal(withHit(half, 60), half, 'repeating a note does not count twice');
   assert.equal(isGateSatisfied(withHit(half, 64)), true);
-});
-
-test('presses shortly before a gate count toward it, scaled by playback speed', () => {
-  const gate = findNextGate([on(1000, 'C4')], 0);
-  assert.ok(gate);
-  assert.equal(isWithinGateWindow(gate, 700, 1), true);
-  assert.equal(isWithinGateWindow(gate, 500, 1), false);
-  assert.equal(isWithinGateWindow(gate, 850, 0.25), false);
-  assert.equal(isWithinGateWindow(gate, 950, 0.25), true);
 });
 
 test('approachLevel brightens in steps as a note nears and never reaches "now"', () => {
@@ -717,8 +710,8 @@ const contrast = (a: string, b: string) => {
 
 test('every theme keeps text readable on the surface behind it', () => {
   const textPairs: [keyof ThemePalette, keyof ThemePalette][] = [
-    ['text', 'barBg'], ['text', 'panelBg'], ['text', 'fieldBg'], ['textMuted', 'barBg'],
-    ['keyText', 'keyBg'], ['playedInk', 'played'], ['guideInk', 'guide'], ['staveInk', 'staveBg'],
+    ['text', 'barBg'], ['text', 'panelBg'], ['text', 'fieldBg'], ['textMuted', 'barBg'], ['textMuted', 'panelBg'], ['text', 'hoverBg'],
+    ['keyText', 'keyBg'], ['keyLabel', 'keyBg'], ['keyAltText', 'keyAltBg'], ['playedInk', 'played'], ['guideInk', 'guide'], ['staveInk', 'staveBg'],
   ];
   for (const theme of Object.values(THEMES)) {
     for (const [fg, bg] of textPairs) {
@@ -734,13 +727,32 @@ test('every theme keeps lit keys and notes distinguishable', () => {
     assert.ok(contrast(p.playedDeep, p.pianoBlack) >= 3, `${theme.id}: a pressed black key must stand out from unpressed ones`);
     assert.ok(contrast(p.played, p.waterfallBg) >= 2.5, `${theme.id}: waterfall notes must show on the waterfall background`);
     if (p.keyboardBg.startsWith('#')) {
-      assert.ok(contrast(p.keyboardAccent, p.keyboardBg) >= 3, `${theme.id}: the support link must read on the keyboard background`);
+      assert.ok(contrast(p.keyboardAccent, p.keyboardBg) >= 3, `${theme.id}: the support link must read on the desk`);
     }
   }
 });
 
+test('the piano has 88 keys, each where it is on a real one', () => {
+  const white = PIANO_KEYS.filter(key => !key.isBlack);
+  const byMidi = new Map(PIANO_KEYS.map(key => [key.midi, key]));
+
+  assert.equal(PIANO_KEYS.length, 88);
+  assert.equal(white.length, 52);
+  assert.deepEqual([PIANO_KEYS[0].noteId, PIANO_KEYS.at(-1)?.noteId], ['A0', 'C8']);
+  white.forEach((key, index) => assert.ok(Math.abs(key.leftPct - index * WHITE_KEY_PCT) < 1e-9, `${key.noteId} must follow the white key before it`));
+
+  for (const key of PIANO_KEYS.filter(k => k.isBlack)) {
+    const below = byMidi.get(key.midi - 1);
+    const above = byMidi.get(key.midi + 1);
+    assert.ok(below && above, `${key.noteId} lies between two white keys`);
+    const gap = above.leftPct;
+    assert.ok(key.leftPct > below.leftPct && key.leftPct < gap, `${key.noteId} starts on the key below`);
+    assert.ok(key.leftPct + key.widthPct > gap && key.leftPct + key.widthPct < gap + above.widthPct, `${key.noteId} ends on the key above`);
+  }
+});
+
 test('theme colours used by canvas drawing are plain 6-digit hex', () => {
-  // The waterfall appends a two-digit alpha to these values.
+  // A canvas cannot read CSS variables, and ignores a colour it cannot parse.
   for (const theme of Object.values(THEMES)) {
     for (const key of ['played', 'playedDeep', 'guide', 'staveInk'] as const) {
       assert.match(theme.palette[key], /^#[0-9a-f]{6}$/i, `${theme.id}.${key}`);
@@ -762,6 +774,15 @@ test('velocity maps linearly to gain, with the keyboard default at unity', () =>
   assert.equal(velocityToGain(200), velocityToGain(127), 'velocities are clamped to MIDI range');
 });
 
+test('every instrument is listed once in the menu and named in every language', () => {
+  const ids = INSTRUMENTS.map(instrument => instrument.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const { id, group } of INSTRUMENTS) {
+    assert.ok(INSTRUMENT_GROUPS.includes(group), `${id} must be under a heading`);
+    for (const [language, t] of Object.entries(TRANSLATIONS)) assert.ok(t.instruments[id] && t.instrumentGroups[group], `${language}: ${id}`);
+  }
+});
+
 test('every instrument has a level trim and dbToGain converts decibels', () => {
   for (const { id } of INSTRUMENTS) assert.equal(typeof INSTRUMENT_LEVEL_DB[id], 'number', id);
   assert.equal(dbToGain(0), 1);
@@ -779,7 +800,7 @@ test('the soft clipper is transparent at normal levels and never exceeds full sc
   for (let i = 1; i < size; i++) assert.ok(curve[i] >= curve[i - 1], 'the curve is monotonic');
 });
 
-tests.push(...audioEngineTests, ...pianoRollTests, ...recordingClockTests);
+tests.push(...audioEngineTests, ...pianoRollTests, ...recordingClockTests, ...learningTests);
 
 for (const { name, run } of tests) {
   await run();

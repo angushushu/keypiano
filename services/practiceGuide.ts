@@ -92,8 +92,9 @@ export function buildPracticeGuide(entries: GuideEntry[], assignments: Map<Recor
         if (assignment?.finger && !instruction.fingers.has(code)) instruction.fingers.set(code, { hand: assignment.hand, finger: assignment.finger, note, holding });
         // A held note keeps its onset pitch after the modifier is released.
         // Only new attacks need a modifier cue, not every sustained note.
-        if (assignment?.modifier && !holding && (level < GUIDE_NOW || evt.time >= latest - CHORD_WINDOW_MS)) {
-            const control = assignment.modifier === 1 ? 'ShiftLeft' : 'ControlLeft';
+        const modifier = evt.code ? evt.modifier : assignment?.modifier;
+        if (modifier && !holding && (level < GUIDE_NOW || evt.time >= latest - CHORD_WINDOW_MS)) {
+            const control = modifier === 1 ? 'ShiftLeft' : 'ControlLeft';
             raiseLevel(keys, control, level);
             if (!instruction.fingers.has(control)) instruction.fingers.set(control, { hand: 'left', finger: 5 });
         }

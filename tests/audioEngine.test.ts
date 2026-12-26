@@ -268,6 +268,17 @@ export const audioEngineTests: { name: string; run: () => void | Promise<void> }
         }),
     },
     {
+        name: 'an empty sample file is replaced by the nearest pitch instead of a silent key',
+        run: () => withEngine('koto', (engine, ctx) => {
+            assert.ok(engine.networkErrors.includes('C4'));
+            engine.playNote('C4');
+            const source = ctx.sources[0];
+            assert.ok(source.buffer?.getChannelData(0).some(value => value !== 0));
+            assert.notEqual(source.playbackRate.value, 1, 'a neighbour is retuned to the pitch asked for');
+            assert.equal(source.loop, false);
+        }, 'C4'),
+    },
+    {
         name: 'switching instruments and disposing cannot leave a sustained voice running',
         run: () => withEngine('drawbar_organ', async (engine, ctx) => {
             engine.playNote('C4');

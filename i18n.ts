@@ -1,5 +1,8 @@
+import type { InstrumentGroup, InstrumentID } from './services/audioEngine';
 import type { SampleSourceID } from './services/sampleSources';
+import type { Hand } from './services/songbook';
 import type { ThemeID } from './theme';
+import type { MainView } from './types';
 
 export type Language = 'en' | 'zh';
 
@@ -32,10 +35,28 @@ interface TranslationSet {
     paused: string; readyPressed: string; position: string; seekHint: string;
     pitchZoom: string; fit: string; fitHint: string;
   };
-  toggleStave: string;
-  toggleKeyboard: string;
+  views: Record<MainView, string>;
+  learn: {
+    today: string; goal: string; minutes: string;
+    goalReached: string; streak: string; noStreak: string;
+    historySummary: string; dayDetail: string;
+    startFirst: string; continueWith: string;
+    course: string; start: string; listen: string;
+    hands: Record<Hand, string>;
+    starCount: string;
+    /** What earns the first, second and third star. */
+    starGoals: string[];
+    ownMusic: string; back: string;
+  };
+  practice: {
+    progress: string; accuracy: string; combo: string; bestCombo: string;
+    mistakes: string; missed: string; restart: string; exit: string; empty: string;
+    finished: string; newBest: string; nextStar: string; allStars: string;
+    again: string; next: string; withoutWaiting: string; withWaiting: string; allLessons: string;
+  };
   togglePiano: string;
   practiceMode: string;
+  practiceHint: string;
   speed: string;
   close: string;
   openToolbar: string;
@@ -43,8 +64,8 @@ interface TranslationSet {
   masterVolume: string;
   instrument: string;
   metronomeToggle: string;
+  metronomeSound: string;
   stopReset: string;
-  waterfall: string;
   zenMode: string;
   exitZenMode: string;
   pianoKeyboard: string;
@@ -119,25 +140,19 @@ interface TranslationSet {
     apply: string;
   };
   waitMode: {
+    label: string;
     toggle: string;
     /** Shown while playback waits, with `{count}` replaced by the notes left. */
     waiting: string;
     skip: string;
   };
-  instruments: {
-    salamander: string;
-    hq_piano: string;
-    electric_grand_piano: string;
-    drawbar_organ: string;
-    acoustic_guitar_steel: string;
-    string_ensemble_1: string;
-    lead_1_square: string;
-    synth_drum: string;
+  instruments: Record<InstrumentID, string> & {
     gm_suffix: string;
     custom_suffix: string;
     salamander_hint: string;
     standard_hint: string;
   };
+  instrumentGroups: Record<InstrumentGroup, string>;
   themes: Record<ThemeID, string>;
   metronome: {
     beep: string;
@@ -163,6 +178,7 @@ interface TranslationSet {
     midiExportFailed: string;
     audioInitFailed: string;
     importDuringRecording: string;
+    lessonDuringRecording: string;
     /** Sample-download warning, with `{count}` replaced by the number of failures. */
     samplesFailed: string;
   };
@@ -200,17 +216,35 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
     sourceCode: 'KeyPiano (Web) - Source Code',
     desktopRemake: 'FreePyano (Python) - Desktop Remake',
     originalSite: 'Original FreePiano Website',
-    buyCoffee: '☕ Buy me a Coffee',
+    buyCoffee: 'Buy me a Coffee',
     importMidi: 'Import MIDI File',
     exportMidi: 'Export Recording to MIDI',
     settings: 'Settings',
     theme: 'Theme',
     language: 'Language',
     view: 'View',
-    toggleStave: 'Toggle Stave',
-    toggleKeyboard: 'Toggle Keyboard',
+    learn: {
+      today: 'Today', goal: 'Daily goal', minutes: '{count} min',
+      goalReached: 'Goal reached.', streak: '{count} days in a row', noStreak: 'Play for a minute today to start a streak.',
+      historySummary: 'Last {weeks} weeks: practised on {days} days, {minutes} min in total',
+      dayDetail: '{date}: {minutes} min',
+      startFirst: 'Start with lesson one', continueWith: 'Continue: {title}',
+      course: 'Lessons', start: 'Practise', listen: 'Listen',
+      hands: { right: 'Right hand', left: 'Left hand', both: 'Both hands' },
+      starCount: '{count} of 3 stars',
+      starGoals: ['Half the notes right', '90% right', 'In time, without waiting'],
+      ownMusic: 'Import a MIDI file to practise your own music', back: 'Back to playing',
+    },
+    practice: {
+      progress: 'Notes played', accuracy: 'Accuracy', combo: 'Right in a row', bestCombo: 'Best run',
+      mistakes: 'Wrong', missed: 'Missed', restart: 'Start over', exit: 'Stop practising', empty: 'Choose a lesson or import a MIDI file to begin.',
+      finished: 'Finished', newBest: 'New best', nextStar: 'Next star: {goal}', allStars: 'All three stars. This one is yours.',
+      again: 'Play it again', next: 'Next lesson', withoutWaiting: 'Again, without waiting for me', withWaiting: 'Again, and wait for me', allLessons: 'All lessons',
+    },
+    views: { learn: 'Lessons', keyboard: 'Keyboard', waterfall: 'Waterfall', stave: 'Stave', arrange: 'Arrange' },
     togglePiano: 'Toggle Piano',
-    practiceMode: 'Practice Mode',
+    practiceMode: 'Practise',
+    practiceHint: 'Practice mode: the keys to press light up and the piece itself stays silent',
     speed: 'Speed',
     close: 'Close',
     openToolbar: 'Open controls',
@@ -218,8 +252,8 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
     masterVolume: 'Master output volume',
     instrument: 'Instrument',
     metronomeToggle: 'Toggle metronome',
+    metronomeSound: 'Metronome sound',
     stopReset: 'Stop and reset',
-    waterfall: 'Waterfall view',
     zenMode: 'Zen mode',
     exitZenMode: 'Exit Zen mode',
     pianoKeyboard: '88-key piano keyboard',
@@ -308,7 +342,8 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
       apply: 'Switch octave',
     },
     waitMode: {
-      toggle: 'Wait for me: playback pauses until you play each note',
+      label: 'Wait for me',
+      toggle: 'The piece waits until you play each note, and moves on as soon as you do',
       waiting: 'Play the highlighted notes · {count} left',
       skip: 'Skip',
     },
@@ -321,11 +356,22 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
       string_ensemble_1: 'String Ensemble',
       lead_1_square: 'Synth Lead',
       synth_drum: 'Synth Drum',
+      electric_piano_1: 'Vintage Electric Piano',
+      harpsichord: 'Harpsichord',
+      church_organ: 'Church Organ',
+      acoustic_guitar_nylon: 'Classical Guitar',
+      orchestral_harp: 'Harp',
+      koto: 'Koto',
+      cello: 'Cello',
+      flute: 'Flute',
+      music_box: 'Music Box',
+      marimba: 'Marimba',
       gm_suffix: '(Fast)',
       custom_suffix: '(HQ)',
       salamander_hint: 'Requires ~3MB download. Best quality.',
       standard_hint: 'Faster load time. Lower quality.'
     },
+    instrumentGroups: { keyboards: 'Keyboards', plucked: 'Plucked', orchestral: 'Strings and winds', other: 'Mallets and synths' },
     themes: {
       night: 'Night',
       day: 'Day',
@@ -361,6 +407,7 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
       midiExportFailed: 'MIDI export needs more channels for overlapping unisons. Reduce overlapping notes or free a MIDI channel and try again.',
       audioInitFailed: 'Could not load the sounds. Try again, or pick another sample server in Settings.',
       importDuringRecording: 'Stop recording before importing a MIDI file.',
+      lessonDuringRecording: 'Stop recording before starting a lesson.',
       samplesFailed: '{count} samples failed to load. Using pitch-shift fallback.'
     }
   },
@@ -393,17 +440,35 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
     sourceCode: 'KeyPiano (Web) - 源代码',
     desktopRemake: 'FreePyano (Python) - 桌面版重制',
     originalSite: 'FreePiano 原版网站',
-    buyCoffee: '☕ 请我喝杯咖啡',
+    buyCoffee: '请我喝杯咖啡',
     importMidi: '导入 MIDI 文件',
     exportMidi: '导出录音为 MIDI',
     settings: '设置',
     theme: '主题',
     language: '语言',
     view: '视图',
-    toggleStave: '切换五线谱',
-    toggleKeyboard: '切换键盘',
+    learn: {
+      today: '今天', goal: '每日目标', minutes: '{count} 分钟',
+      goalReached: '今天的目标完成了。', streak: '已连续 {count} 天', noStreak: '今天弹满一分钟，就开始计连续天数。',
+      historySummary: '最近 {weeks} 周练了 {days} 天，共 {minutes} 分钟',
+      dayDetail: '{date}：{minutes} 分钟',
+      startFirst: '从第一课开始', continueWith: '继续：{title}',
+      course: '课程', start: '练习', listen: '试听',
+      hands: { right: '右手', left: '左手', both: '双手' },
+      starCount: '{count} / 3 颗星',
+      starGoals: ['弹对一半以上', '准确率 90%', '关闭等待，跟上原速'],
+      ownMusic: '导入 MIDI 文件，练自己想弹的曲子', back: '返回演奏',
+    },
+    practice: {
+      progress: '已弹音符', accuracy: '准确率', combo: '连续弹对', bestCombo: '最长连击',
+      mistakes: '弹错', missed: '漏弹', restart: '从头开始', exit: '退出练习', empty: '先选一课，或导入一个 MIDI 文件。',
+      finished: '弹完了', newBest: '新纪录', nextStar: '下一颗星：{goal}', allStars: '三颗星全部拿到，这首已经是你的了。',
+      again: '再弹一遍', next: '下一课', withoutWaiting: '关掉等待，再来一遍', withWaiting: '打开等待，慢慢来一遍', allLessons: '全部课程',
+    },
+    views: { learn: '课程', keyboard: '键盘', waterfall: '瀑布', stave: '五线谱', arrange: '编曲' },
     togglePiano: '切换钢琴',
-    practiceMode: '练习模式',
+    practiceMode: '跟练',
+    practiceHint: '跟练模式：亮起要按的键，由你来弹出声音',
     speed: '倍速',
     close: '关闭',
     openToolbar: '展开控制栏',
@@ -411,8 +476,8 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
     masterVolume: '主输出音量',
     instrument: '乐器',
     metronomeToggle: '开关节拍器',
+    metronomeSound: '节拍器音色',
     stopReset: '停止并复位',
-    waterfall: '瀑布流视图',
     zenMode: '禅模式',
     exitZenMode: '退出禅模式',
     pianoKeyboard: '88 键钢琴键盘',
@@ -501,7 +566,8 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
       apply: '切换八度',
     },
     waitMode: {
-      toggle: '等待模式：弹对每个音后才继续播放',
+      label: '等我弹',
+      toggle: '弹对一个音才往下走；提前弹对，乐曲也会立刻跟上',
       waiting: '请弹奏高亮的音 · 还剩 {count} 个',
       skip: '跳过',
     },
@@ -514,11 +580,22 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
       string_ensemble_1: '弦乐合奏',
       lead_1_square: '合成器主音',
       synth_drum: '合成器鼓',
+      electric_piano_1: '复古电钢琴',
+      harpsichord: '羽管键琴',
+      church_organ: '管风琴',
+      acoustic_guitar_nylon: '古典吉他',
+      orchestral_harp: '竖琴',
+      koto: '日本筝',
+      cello: '大提琴',
+      flute: '长笛',
+      music_box: '八音盒',
+      marimba: '马林巴',
       gm_suffix: '(快速)',
       custom_suffix: '(高音质)',
       salamander_hint: '需要下载约 3MB 数据。最佳音质。',
       standard_hint: '加载速度快。音质较低。'
     },
+    instrumentGroups: { keyboards: '键盘', plucked: '弹拨', orchestral: '弦乐与管乐', other: '敲击与合成器' },
     themes: {
       night: '夜',
       day: '昼',
@@ -554,6 +631,7 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
       midiExportFailed: '同音重叠需要额外 MIDI 通道。请减少重叠音符或腾出通道后再导出。',
       audioInitFailed: '音色加载失败。请重试，或在设置中切换音源下载线路。',
       importDuringRecording: '请先停止录音，再导入 MIDI 文件。',
+      lessonDuringRecording: '请先停止录音，再开始课程。',
       samplesFailed: '{count} 个采样加载失败，已改用变调回退。'
     }
   }

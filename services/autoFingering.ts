@@ -58,11 +58,12 @@ export function groupChords(ons: RecordedEvent[]): RecordedEvent[][] {
 const trackKey = (evt: RecordedEvent) => `${evt.channel ?? ''}|${evt.trackName ?? ''}`;
 
 /**
- * Hand per note. A file with several tracks usually keeps one hand per track,
+ * Hand per note. A lesson says which hand it is written for. A file with several tracks usually keeps one hand per track,
  * so tracks are split by average pitch. Otherwise each chord's top note goes
  * to the right hand and the rest split at middle C.
  */
 export function assignHands(ons: RecordedEvent[]): Map<RecordedEvent, Hand> {
+    if (ons.length > 0 && ons.every(evt => evt.hand)) return new Map(ons.map(evt => [evt, evt.hand ?? 'right']));
     const hands = new Map<RecordedEvent, Hand>();
     const tracks = new Map<string, RecordedEvent[]>();
     for (const evt of ons) {

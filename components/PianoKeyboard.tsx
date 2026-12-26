@@ -1,10 +1,18 @@
 
-import React, { useRef, useMemo, useState } from 'react';
-import { DEFAULT_THEME_ID, THEMES, Theme } from '../theme';
-import { NOTE_NAMES } from '../constants';
+import React, { useRef, useState } from 'react';
+import { PIANO_KEYS, type PianoKey } from '../services/pianoLayout';
 import { guideFillOpacity } from '../services/practiceGuide';
 
 const EMPTY_GUIDE = new Map<string, number>();
+const WHITE_KEYS = PIANO_KEYS.filter(key => !key.isBlack);
+const BLACK_KEYS = PIANO_KEYS.filter(key => key.isBlack);
+
+/** What a key looks like: resting, held down by the player, or asked for by practice. */
+const keyState = (isUserActive: boolean, guideLevel: number) => {
+    if (isUserActive) return 'is-down is-lit-played';
+    if (guideLevel >= 1) return 'is-lit-guide';
+    return guideLevel > 0 ? 'is-near' : '';
+};
 
 interface PianoKeyboardProps {
     activeNotes: Set<string>;
@@ -12,7 +20,6 @@ interface PianoKeyboardProps {
     guideNotes?: Map<string, number>;
     onPlayNote: (note: string) => void;
     onStopNote: (note: string) => void;
-    theme?: Theme;
     ariaLabel?: string;
 }
 
@@ -21,42 +28,21 @@ const PianoKeyboard: React.FC<PianoKeyboardProps> = ({
     guideNotes = EMPTY_GUIDE,
     onPlayNote,
     onStopNote,
-    theme,
     ariaLabel = '88-key piano keyboard',
 }) => {
-    const t = theme ?? THEMES[DEFAULT_THEME_ID];
-
-    const { allKeys, whiteKeys, midiToWhiteIdx } = useMemo(() => {
-        const keys = [];
-        for (let i = 0; i < 88; i++) {
-            const midi = i + 21;
-            const octave = Math.floor(midi / 12) - 1;
-            const noteNameIndex = midi % 12;
-            const noteName = NOTE_NAMES[noteNameIndex];
-            const isBlack = noteName.includes('#');
-            const noteId = `${noteName}${octave}`;
-
-            keys.push({ midi, note: noteName, octave, isBlack, noteId });
-        }
-        const wk = keys.filter(k => !k.isBlack);
-        const idxMap = new Map<number, number>();
-        wk.forEach((k, i) => idxMap.set(k.midi, i));
-        return { allKeys: keys, whiteKeys: wk, midiToWhiteIdx: idxMap };
-    }, []);
-
     const lastTouchNoteId = useRef<string | null>(null);
     const keyRefs = useRef(new Map<string, HTMLDivElement>());
     const keyboardPressedRef = useRef(new Set<string>());
     const [focusedNote, setFocusedNote] = useState('C4');
 
     const moveKeyboardFocus = (noteId: string, direction: 'previous' | 'next' | 'first' | 'last') => {
-        const currentIndex = allKeys.findIndex(key => key.noteId === noteId);
+        const currentIndex = PIANO_KEYS.findIndex(key => key.noteId === noteId);
         let nextIndex = currentIndex;
         if (direction === 'previous') nextIndex = Math.max(0, currentIndex - 1);
-        if (direction === 'next') nextIndex = Math.min(allKeys.length - 1, currentIndex + 1);
+        if (direction === 'next') nextIndex = Math.min(PIANO_KEYS.length - 1, currentIndex + 1);
         if (direction === 'first') nextIndex = 0;
-        if (direction === 'last') nextIndex = allKeys.length - 1;
-        const nextNote = allKeys[nextIndex]?.noteId;
+        if (direction === 'last') nextIndex = PIANO_KEYS.length - 1;
+        const nextNote = PIANO_KEYS[nextIndex]?.noteId;
         if (!nextNote) return;
         setFocusedNote(nextNote);
         requestAnimationFrame(() => keyRefs.current.get(nextNote)?.focus());
@@ -142,12 +128,47 @@ const PianoKeyboard: React.FC<PianoKeyboardProps> = ({
         }
     };
 
-    const unitWidthPct = 100 / whiteKeys.length;
-    const blackWidthPct = unitWidthPct * 0.65;
+    const renderKey = (key: PianoKey) => {
+        const { noteId } = key;
+        const isUserActive = activeNotes.has(noteId);
+        const guideLevel = guideNotes.get(noteId) ?? 0;
+        return (
+            <div
+                key={noteId}
+                ref={(element) => {
+                    if (element) keyRefs.current.set(noteId, element);
+                    else keyRefs.current.delete(noteId);
+                }}
+                data-note-id={noteId}
+                role="button"
+                aria-label={noteId}
+                aria-pressed={isUserActive || guideLevel >= 1}
+                tabIndex={focusedNote === noteId ? 0 : -1}
+                className={`${key.isBlack ? 'kp-ebony' : 'kp-ivory'} focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--kp-guide)] ${keyState(isUserActive, guideLevel)}`}
+                style={{
+                    ...(key.isBlack ? { left: `${key.leftPct}%`, width: `${key.widthPct}%` } : {}),
+                    '--near': `${guideFillOpacity(guideLevel) * 100}%`,
+                } as React.CSSProperties}
+                onFocus={() => setFocusedNote(noteId)}
+                onKeyDown={(e) => handleKeyboardDown(e, noteId)}
+                onKeyUp={(e) => handleKeyboardUp(e, noteId)}
+                onBlur={() => {
+                    if (keyboardPressedRef.current.delete(noteId)) onStopNote(noteId);
+                }}
+                onMouseDown={(e) => handleNoteAction(noteId, 'down', e)}
+                onMouseUp={(e) => handleNoteAction(noteId, 'up', e)}
+                onMouseEnter={(e) => handleNoteAction(noteId, 'enter', e)}
+                onMouseLeave={(e) => handleNoteAction(noteId, 'leave', e)}
+                onTouchStart={(e) => handleTouchStart(e, noteId)}
+            >
+                {key.note === 'C' && <span className="absolute inset-x-0 bottom-[calc(var(--w)*0.42)] text-center text-[10px] text-black/40 font-medium hidden sm:block">{noteId}</span>}
+            </div>
+        );
+    };
 
     return (
         <div
-            className={`relative h-48 md:h-60 flex select-none overflow-hidden p-1 rounded w-full cursor-pointer touch-none ${t.pianoBg}`}
+            className="kp-piano h-full w-full select-none cursor-pointer touch-none"
             style={{ touchAction: 'none' }}
             role="group"
             aria-label={ariaLabel}
@@ -155,103 +176,9 @@ const PianoKeyboard: React.FC<PianoKeyboardProps> = ({
             onTouchEnd={handleTouchEnd}
             onTouchCancel={handleTouchEnd}
         >
-            {whiteKeys.map((k) => {
-                 const isUserActive = activeNotes.has(k.noteId);
-                 const guideLevel = guideNotes.get(k.noteId) ?? 0;
-                 const isPlaybackActive = guideLevel >= 1;
-
-                 let keyClass = t.pianoWhiteKey;
-                 if (isPlaybackActive) keyClass = t.pianoWhiteKeyPlayback;
-                 else if (isUserActive) keyClass = t.pianoWhiteKeyActive;
-                 const guideOpacity = !isUserActive ? guideFillOpacity(guideLevel) : 0;
-                 const extraClass = (isUserActive && isPlaybackActive) ? '!brightness-110' : '';
-                 return (
-                     <div
-                         ref={(element) => {
-                             if (element) keyRefs.current.set(k.noteId, element);
-                             else keyRefs.current.delete(k.noteId);
-                         }}
-                         key={k.noteId}
-                         data-note-id={k.noteId}
-                         role="button"
-                         aria-label={`${k.noteId}${k.note === 'C' ? ` (C${k.octave})` : ''}`}
-                         aria-pressed={isUserActive || isPlaybackActive || false}
-                         tabIndex={focusedNote === k.noteId ? 0 : -1}
-                         className={`flex-1 border-l border-b border-r rounded-b-[4px] relative focus:outline-none focus:ring-2 focus:ring-inset focus:ring-[color:var(--kp-guide)] ${keyClass} ${extraClass}`}
-                         onFocus={() => setFocusedNote(k.noteId)}
-                         onKeyDown={(e) => handleKeyboardDown(e, k.noteId)}
-                         onKeyUp={(e) => handleKeyboardUp(e, k.noteId)}
-                         onBlur={() => {
-                             if (keyboardPressedRef.current.delete(k.noteId)) onStopNote(k.noteId);
-                         }}
-                         onMouseDown={(e) => handleNoteAction(k.noteId, 'down', e)}
-                         onMouseUp={(e) => handleNoteAction(k.noteId, 'up', e)}
-                         onMouseEnter={(e) => handleNoteAction(k.noteId, 'enter', e)}
-                         onMouseLeave={(e) => handleNoteAction(k.noteId, 'leave', e)}
-                         onTouchStart={(e) => handleTouchStart(e, k.noteId)}
-                     >
-                        <span aria-hidden="true" className={`absolute inset-0 rounded-b-[4px] pointer-events-none transition-opacity duration-150 ${t.pianoWhiteKeyGuide}`} style={{ opacity: guideOpacity }} />
-                        {k.note === 'C' && (
-                            <span className="absolute bottom-2 left-1/2 -translate-x-1/2 text-[10px] text-[color:var(--kp-key-label)] font-bold hidden sm:block">C{k.octave}</span>
-                        )}
-                     </div>
-                 );
-            })}
-
-            {/* Render Black Keys Overlay */}
-            <div className="absolute inset-0 pointer-events-none pl-1 pr-1">
-                 {allKeys.map((k) => {
-                     if (!k.isBlack) return null;
-
-                     const prevWhiteIndex = midiToWhiteIdx.get(k.midi - 1);
-                     if (prevWhiteIndex === undefined) return null;
-
-                     const leftPct = (prevWhiteIndex + 1) * unitWidthPct - (blackWidthPct / 2);
-
-                     const isUserActive = activeNotes.has(k.noteId);
-                     const guideLevel = guideNotes.get(k.noteId) ?? 0;
-                     const isPlaybackActive = guideLevel >= 1;
-
-                     let keyClass = t.pianoBlackKey;
-                     if (isPlaybackActive) keyClass = t.pianoBlackKeyPlayback;
-                     else if (isUserActive) keyClass = t.pianoBlackKeyActive;
-                     const guideOpacity = !isUserActive ? guideFillOpacity(guideLevel) : 0;
-
-                     const extraClass = (isUserActive && isPlaybackActive) ? '!brightness-125' : '';
-
-                     return (
-                         <div
-                             ref={(element) => {
-                                 if (element) keyRefs.current.set(k.noteId, element);
-                                 else keyRefs.current.delete(k.noteId);
-                             }}
-                             key={k.noteId}
-                             data-note-id={k.noteId}
-                             role="button"
-                             aria-label={k.noteId}
-                             aria-pressed={isUserActive || isPlaybackActive || false}
-                             tabIndex={focusedNote === k.noteId ? 0 : -1}
-                             className={`absolute h-[64%] border-b-4 rounded-b-[3px] z-10 pointer-events-auto focus:outline-none focus:ring-2 focus:ring-inset focus:ring-[color:var(--kp-guide)] ${keyClass} ${extraClass}`}
-                             style={{
-                                 left: `${leftPct}%`,
-                                 width: `${blackWidthPct}%`
-                             }}
-                             onFocus={() => setFocusedNote(k.noteId)}
-                             onKeyDown={(e) => handleKeyboardDown(e, k.noteId)}
-                             onKeyUp={(e) => handleKeyboardUp(e, k.noteId)}
-                             onBlur={() => {
-                                 if (keyboardPressedRef.current.delete(k.noteId)) onStopNote(k.noteId);
-                             }}
-                             onMouseDown={(e) => { e.stopPropagation(); handleNoteAction(k.noteId, 'down', e); }}
-                             onMouseUp={(e) => { e.stopPropagation(); handleNoteAction(k.noteId, 'up', e); }}
-                             onMouseEnter={(e) => handleNoteAction(k.noteId, 'enter', e)}
-                             onMouseLeave={(e) => handleNoteAction(k.noteId, 'leave', e)}
-                             onTouchStart={(e) => { e.stopPropagation(); handleTouchStart(e, k.noteId); }}
-                         >
-                             <span aria-hidden="true" className={`absolute inset-0 rounded-b-[3px] pointer-events-none transition-opacity duration-150 ${t.pianoBlackKeyGuide}`} style={{ opacity: guideOpacity }} />
-                         </div>
-                     );
-                 })}
+            <div className="kp-piano-keys">
+                {WHITE_KEYS.map(renderKey)}
+                {BLACK_KEYS.map(renderKey)}
             </div>
         </div>
     );

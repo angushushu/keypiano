@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useCallback, useState, useEffect, useMemo } from 'react';
 import { audioEngine, MetronomeSound, METRONOME_SOUNDS } from '../services/audioEngine';
 import { useSynth } from './SynthContext';
 
@@ -7,6 +7,8 @@ interface MetronomeContextValue {
   setIsMetronomeOn: (v: boolean | ((p: boolean) => boolean)) => void;
   bpm: number;
   setBpm: (v: number) => void;
+  /** The tempo of the loaded lesson. It stands in for the player's own tempo until set back to null. */
+  setPieceBpm: (v: number | null) => void;
   metronomeSound: MetronomeSound;
   setMetronomeSound: (v: MetronomeSound) => void;
   METRONOME_SOUNDS: typeof METRONOME_SOUNDS;
@@ -32,7 +34,14 @@ export const MetronomeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [initialPreferences] = useState(readMetronomePreferences);
 
   const [isMetronomeOn, setIsMetronomeOn] = useState(false);
-  const [bpm, setBpm] = useState(initialPreferences.bpm);
+  const [ownBpm, setOwnBpm] = useState(initialPreferences.bpm);
+  const [pieceBpm, setPieceBpm] = useState<number | null>(null);
+  const isPieceTempo = pieceBpm !== null;
+  const bpm = pieceBpm ?? ownBpm;
+  const setBpm = useCallback((value: number) => {
+    if (isPieceTempo) setPieceBpm(value);
+    else setOwnBpm(value);
+  }, [isPieceTempo]);
   const [metronomeSound, setMetronomeSound] = useState<MetronomeSound>(initialPreferences.sound);
 
   useEffect(() => {
@@ -55,11 +64,11 @@ export const MetronomeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   useEffect(() => {
     audioEngine.setMetronomeSound(metronomeSound);
     try {
-      localStorage.setItem('keypiano.metronome.v1', JSON.stringify({ bpm, sound: metronomeSound }));
+      localStorage.setItem('keypiano.metronome.v1', JSON.stringify({ bpm: ownBpm, sound: metronomeSound }));
     } catch {
       // Preferences remain available for the current session.
     }
-  }, [bpm, metronomeSound]);
+  }, [ownBpm, metronomeSound]);
 
   // The metronome timer lives in the audio engine, not in React state, so it
   // has to be stopped explicitly when this provider goes away.
@@ -67,10 +76,10 @@ export const MetronomeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const value = useMemo(() => ({
     isMetronomeOn, setIsMetronomeOn,
-    bpm, setBpm,
+    bpm, setBpm, setPieceBpm,
     metronomeSound, setMetronomeSound,
     METRONOME_SOUNDS,
-  }), [isMetronomeOn, bpm, metronomeSound]);
+  }), [isMetronomeOn, bpm, setBpm, metronomeSound]);
 
   return (
     <MetronomeContext.Provider value={value}>

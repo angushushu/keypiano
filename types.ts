@@ -21,6 +21,10 @@ export interface RecordedEvent {
   transpose: number;
   instrumentId: InstrumentID;
   velocity?: number;
+  /** The hand a built-in lesson is written for; unset when nobody said. */
+  hand?: 'left' | 'right';
+  /** #L (1) or bL (-1) held when the key in `code` was pressed. */
+  modifier?: 1 | -1;
   /**
    * MIDI metadata, carried so a file survives an import/export round trip
    * without collapsing into a single track. KeyPiano's own recordings leave
@@ -31,7 +35,7 @@ export interface RecordedEvent {
   program?: number;   // General MIDI program number, 0-127
 }
 
-export type MainView = 'stave' | 'keyboard' | 'waterfall' | 'arrange';
+export type MainView = 'learn' | 'keyboard' | 'waterfall' | 'stave' | 'arrange';
 export type AutoCaptureMode = 'continuous' | 'pressed';
 
 export type NoteType = 'user' | 'practice';

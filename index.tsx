@@ -1,5 +1,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import './src/materials.css';
+import './src/controls.css';
+import './src/flat.css';
 import './src/index.css';
 import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';

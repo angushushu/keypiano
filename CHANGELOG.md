@@ -8,6 +8,42 @@ Entries before 1.1.0 are summarised from the commit history.
 
 ## [Unreleased]
 
+### Added
+
+- Ten more instruments: vintage electric piano, harpsichord, church organ,
+  classical guitar, harp, koto, cello, flute, music box and marimba. The
+  instrument menu is sorted under four headings.
+- 14 built-in lessons in five units, opened from the practice bar, each with a
+  listen-first mode; two-hand lessons can be practised one hand at a time.
+- Practice scoring: accuracy, best run, up to three stars, wrong presses shown
+  in red, and a result card that suggests what to try next.
+- A daily goal, a count of consecutive days and a 20-week practice calendar,
+  stored only in the browser.
+
+### Changed
+
+- The computer keyboard is drawn as a real one: matte keycaps, with light and
+  shade rendered from a model of the key, that sink when pressed.
+- The piano is made the same way and lies whole on the page, with its black keys
+  where they are on a real one; no bar covers its upper edge. Cyber, Fauvism and
+  Minimalist stay flat.
+- Toolbars, controls and waterfall notes are plain and flat, and the letter on
+  each key is easier to read in every theme.
+- Dark is the default theme. A theme that was already saved is kept.
+- Wait mode follows the player: pressing the next notes early moves the piece
+  forward. Before, presses more than 0.4 seconds early were ignored.
+- The toolbar fits on one row. Speed and wait mode moved to a practice bar that
+  is only there while practising; themes are picked from colour swatches.
+- On a first visit the language follows the browser.
+
+### Fixed
+
+- A key whose sample file is empty plays the nearest pitch instead of nothing.
+- The bottom rows of the computer keyboard are no longer cut off in short
+  windows.
+- Practising your own recording now asks for the Shift or Ctrl held with a key.
+  Recordings made before this version do not contain it.
+
 ## [1.7.0] - 2026-10-04
 
 ### Added

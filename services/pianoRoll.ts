@@ -45,7 +45,10 @@ export function rollNotesToEvents(notes: readonly RollNote[]): RecordedEvent[] {
             ...note.event, noteId: note.id, type: 'on', time: start,
             note: midiNumberToNote(pitch), transpose: 0,
         };
-        if (pitch !== eventPitch(note.event)) delete on.code;
+        if (pitch !== eventPitch(note.event)) {
+            delete on.code;
+            delete on.modifier;
+        }
         const { velocity: _velocity, ...off } = on;
         events.push(on, { ...off, type: 'off', time: Math.max(start + 1, note.end) });
     }

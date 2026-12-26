@@ -96,6 +96,8 @@ export function sanitizeEvents(value: unknown): RecordedEvent[] {
             ...(typeof evt.channel === 'number' ? { channel: evt.channel } : {}),
             ...(typeof evt.trackName === 'string' ? { trackName: evt.trackName } : {}),
             ...(typeof evt.program === 'number' ? { program: evt.program } : {}),
+            ...(evt.hand === 'left' || evt.hand === 'right' ? { hand: evt.hand } : {}),
+            ...(evt.modifier === 1 || evt.modifier === -1 ? { modifier: evt.modifier } : {}),
         });
     }
     return events.sort((a, b) => a.time - b.time);

@@ -1,0 +1,20 @@
+/* Themes marked `flat` draw their keys as plain shapes: no pictures, no shadows. */
+
+[data-finish="flat"] {
+  --pic-cap: none; --pic-cap-down: none; --pic-ivory: none; --pic-ivory-down: none; --pic-ebony: none; --pic-ebony-down: none;
+  --pic-plastic: none;
+}
+[data-finish="flat"] .kp-desk, [data-finish="flat"] .kp-piano { background: var(--kp-keyboard-bg); }
+[data-finish="flat"] .kp-screen { border: 1px solid var(--kp-panel-border); }
+
+[data-finish="flat"] .kp-cap {
+  border-radius: var(--kp-key-radius);
+  border: var(--kp-key-border-width) solid var(--kp-key-border);
+  box-shadow: 0 var(--kp-key-edge-depth) 0 var(--kp-key-edge);
+}
+[data-finish="flat"] .kp-cap.is-lit { border-color: var(--cap); box-shadow: var(--kp-glow-played); }
+[data-finish="flat"] .kp-cap.is-guided { box-shadow: var(--kp-glow-guide); }
+[data-finish="flat"] .kp-cap.is-down { transform: translateY(var(--kp-key-edge-depth)); }
+[data-finish="flat"] .kp-cap-face { inset: 4%; }
+[data-finish="flat"] .kp-ivory { margin-inline: 0; border-radius: 0 0 4px 4px; border-color: var(--kp-piano-border); }
+[data-finish="flat"] .kp-ebony { border-radius: 0 0 3px 3px; box-shadow: 0 0 0 1px var(--kp-piano-white); }
