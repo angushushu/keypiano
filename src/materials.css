@@ -32,11 +32,10 @@
 
 /*
  * 23 keys wide and 6 high; every size on a cap follows from one key, `--u`.
- * On a phone the keys take all the width there is; on anything larger they
- * keep to four fifths of it, and to about the size of real ones.
+ * The keys take all the width there is, up to 1610px in a very large window.
  */
 .kp-keys {
-  --u: min(4.2vw, 9vh, 56px);
+  --u: min(4.2vw, 9vh, 70px);
   --gap: max(2px, calc(var(--u) * 0.055));
   --s: calc(var(--u) - var(--gap));
   width: calc(var(--u) * 23);
@@ -44,7 +43,7 @@
   gap: var(--gap);
 }
 @supports (width: 1cqw) {
-  .kp-keys { --u: min(100cqh / 6, max(min(100cqw / 23, 36px), min(80cqw / 23, 56px))); }
+  .kp-keys { --u: min(100cqh / 6, 100cqw / 23, 70px); }
 }
 
 .kp-cap {

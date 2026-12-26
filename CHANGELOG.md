@@ -23,8 +23,7 @@ Entries before 1.1.0 are summarised from the commit history.
 ### Changed
 
 - The computer keyboard is drawn as a real one: matte keycaps, with light and
-  shade rendered from a model of the key, that sink when pressed. They are
-  smaller than before and no longer fill the whole width of a large window.
+  shade rendered from a model of the key, that sink when pressed.
 - The piano is made the same way and lies whole on the page, with its black keys
   where they are on a real one; no bar covers its upper edge. Cyber, Fauvism and
   Minimalist stay flat.
