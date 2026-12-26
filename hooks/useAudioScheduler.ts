@@ -3,12 +3,13 @@ import { audioEngine } from '../services/audioEngine';
 import { RecordedEvent, TriggerNote } from '../types';
 import { getTransposedNote, noteToMidi } from '../constants';
 import {
-    WaitGate, findNextGate, isGateSatisfied, isWithinGateWindow, noteQueueKey, remainingNotes, withHit,
+    WaitGate, findNextGate, gateIndexAt, isGateSatisfied, noteQueueKey, remainingNotes, withHit,
 } from '../services/waitGate';
 import {
     GUIDE_LOOKAHEAD_MS, EMPTY_INSTRUCTION, buildPracticeGuide, holdingEntries, nextPracticePitches, nowEntries, sameInstruction, sameLevels, upcomingEntries,
     type GuideInstruction,
 } from '../services/practiceGuide';
+import { matchFollowPress, practiceGates, type PracticeEvent, type PressOutcome } from '../services/practiceScore';
 import type { KeyAssignment } from '../services/autoFingering';
 import type { TickWorkerMessage } from '../workers/tickWorker';
 
@@ -30,7 +31,14 @@ interface UseAudioSchedulerProps {
     setGuideInstruction: (instruction: GuideInstruction) => void;
     setElapsedTime: (time: number) => void;
     elapsedTime: number;
+    /** Practice runs, right and wrong presses, for scoring. */
+    onPracticeEvent: (event: PracticeEvent) => void;
 }
+
+/** Playback runs on this long after the last event. */
+const END_TAIL_MS = 1000;
+/** Wait mode ends sooner: once the last note is pressed there is nothing left to do. */
+const PRACTICE_END_TAIL_MS = 700;
 
 // ─── Pure helper functions ──────────────────────────────────────
 
@@ -131,7 +139,8 @@ export function useAudioScheduler({
     setGuideNotes,
     setGuideInstruction,
     setElapsedTime,
-    elapsedTime
+    elapsedTime,
+    onPracticeEvent,
 }: UseAudioSchedulerProps) {
     const [isPlayingBack, setIsPlayingBack] = useState(false);
     /** Notes still to press while wait mode holds the clock, or null when not waiting. */
@@ -148,6 +157,12 @@ export function useAudioScheduler({
     const isPlayingRef = useRef(false);
     const gateRef = useRef<WaitGate | null>(null);
     const isWaitingRef = useRef(false);
+    /** Chords still open when playing along without wait mode. */
+    const followGatesRef = useRef<WaitGate[]>([]);
+    const practiceEndMsRef = useRef(Infinity);
+    // The tick worker keeps the first render's closures, so it reads this through a ref.
+    const onPracticeEventRef = useRef(onPracticeEvent);
+    useEffect(() => { onPracticeEventRef.current = onPracticeEvent; }, [onPracticeEvent]);
     
     // Extracted state for fingering visuals
     const playbackKeysRef = useRef<Set<string>>(new Set());
@@ -182,15 +197,23 @@ export function useAudioScheduler({
     const releaseGate = () => {
         const gate = gateRef.current;
         if (!gate) return;
-        if (isWaitingRef.current) holdClockAt(gate.timeMs);
+        // A chord played ahead of the clock moves the piece forward to it: the
+        // player leads, so a right note is never ignored for being early.
+        if (isWaitingRef.current || readTrackTimeMs() < gate.timeMs) holdClockAt(gate.timeMs);
         gateRef.current = findNextGate(recordingRef.current, gate.endTimeMs, false);
+        if (!gateRef.current) practiceEndMsRef.current = gate.endTimeMs + PRACTICE_END_TAIL_MS * playbackSpeedRef.current;
         clearWait();
     };
 
-    /**
-     * Called before either loop reads the clock: passes gates the player has
-     * already satisfied and holds the clock at the first one they have not.
-     */
+    const beginPracticeRun = (fromMs: number) => {
+        practiceEndMsRef.current = Infinity;
+        gateRef.current = findNextGate(recordingRef.current, fromMs, true);
+        if (!isPracticeModeRef.current) return;
+        followGatesRef.current = practiceGates(recordingRef.current, fromMs);
+        onPracticeEventRef.current({ type: 'start', fromMs });
+    };
+
+    /** Called before either loop reads the clock: holds it at a chord not played yet. */
     const applyWaitGate = () => {
         if (!isWaitActive()) return;
         if (isWaitingRef.current) {
@@ -198,9 +221,6 @@ export function useAudioScheduler({
             return;
         }
         const trackTimeMs = readTrackTimeMs();
-        while (gateRef.current && trackTimeMs >= gateRef.current.timeMs && isGateSatisfied(gateRef.current)) {
-            gateRef.current = findNextGate(recordingRef.current, gateRef.current.endTimeMs, false);
-        }
         const gate = gateRef.current;
         if (!gate || trackTimeMs < gate.timeMs) return;
         isWaitingRef.current = true;
@@ -214,25 +234,49 @@ export function useAudioScheduler({
         isPracticeModeRef.current = isPracticeMode;
         isWaitModeRef.current = isWaitMode;
         if (isWaitingRef.current) clearWait();
-        gateRef.current = isPlayingRef.current
-            ? findNextGate(recordingRef.current, readTrackTimeMs(), true)
-            : null;
+        gateRef.current = null;
+        if (isPlayingRef.current) beginPracticeRun(readTrackTimeMs());
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isPracticeMode, isWaitMode]);
 
-    /** Reports a note the player pressed (any input), in sounding pitch. */
-    const registerUserNote = useCallback((note: string) => {
-        const gate = gateRef.current;
-        if (!gate || !isPlayingRef.current || !isWaitActive()) return;
-        if (!isWaitingRef.current && !isWithinGateWindow(gate, readTrackTimeMs(), playbackSpeedRef.current)) return;
+    const reportPress = (outcome: PressOutcome, timeMs: number, pitch: number) => {
+        onPracticeEventRef.current({ type: 'press', outcome, timeMs, pitch });
+        return outcome;
+    };
+
+    const registerFollowNote = (midi: number): PressOutcome | null => {
+        const nowMs = readTrackTimeMs();
+        const gates = followGatesRef.current;
+        const match = matchFollowPress(gates, midi, nowMs, playbackSpeedRef.current);
+        if (match) {
+            followGatesRef.current = match.gates;
+            return reportPress('hit', match.timeMs, midi);
+        }
+        const current = gates[gateIndexAt(gates, nowMs)];
+        // Warming up before the first note is not a mistake.
+        return current ? reportPress('miss', current.timeMs, midi) : null;
+    };
+
+    /**
+     * Reports a note the player pressed (any input), in sounding pitch.
+     * Returns how practice mode judged it, or null when nothing was asked for.
+     */
+    const registerUserNote = useCallback((note: string): PressOutcome | null => {
+        if (!isPlayingRef.current || !isPracticeModeRef.current) return null;
         const midi = noteToMidi(note);
-        if (!nextPracticePitches(recordingRef.current, gate, keyAssignmentsRef.current).includes(midi)) return;
+        if (!isWaitModeRef.current) return registerFollowNote(midi);
+
+        const gate = gateRef.current;
+        if (!gate) return null;
+        if (!nextPracticePitches(recordingRef.current, gate, keyAssignmentsRef.current).includes(midi)) {
+            // A later step of a rolled chord, or a note already played, is not wrong.
+            return gate.required.includes(midi) ? null : reportPress('miss', gate.timeMs, midi);
+        }
         const next = withHit(gate, midi);
-        if (next === gate) return;
         gateRef.current = next;
-        if (!isWaitingRef.current) return;
         if (isGateSatisfied(next)) releaseGate();
-        else setWaitingRemaining(remainingNotes(next));
+        else if (isWaitingRef.current) setWaitingRemaining(remainingNotes(next));
+        return reportPress('hit', gate.timeMs, midi);
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
@@ -291,8 +335,8 @@ export function useAudioScheduler({
         }
     
         audioContextStartTimeRef.current = audioEngine.currentTime;
-        gateRef.current = findNextGate(recordingRef.current, playbackStartOffsetRef.current, true);
         clearWait();
+        beginPracticeRun(playbackStartOffsetRef.current);
         isPlayingRef.current = true;
         setIsPlayingBack(true);
         setPlaybackKeys(new Set());
@@ -383,11 +427,13 @@ export function useAudioScheduler({
         audioCursorRef.current = nextIdx;
         
         const lastEvent = events[events.length - 1];
-        if (lastEvent && trackPlayTime > (lastEvent.time / 1000) + 1.0) {
+        const endMs = Math.min(lastEvent.time + END_TAIL_MS, isWaitActive() ? practiceEndMsRef.current : Infinity);
+        if (trackPlayTime * 1000 > endMs) {
             workerRef.current?.postMessage('stop');
             pausePlayback();
             setElapsedTime(0);
             playbackStartOffsetRef.current = 0;
+            if (isPracticeModeRef.current) onPracticeEventRef.current({ type: 'finish' });
         }
     };
 
@@ -461,6 +507,7 @@ export function useAudioScheduler({
 
     return {
         isPlayingBack,
+        startPlayback,
         togglePlayback,
         pausePlayback,
         seekPlayback,

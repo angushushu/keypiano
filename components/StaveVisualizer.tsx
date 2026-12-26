@@ -300,7 +300,7 @@ const StaveVisualizer: React.FC<StaveVisualizerProps> = ({ triggerNotes, theme }
     };
     
     return (
-        <div ref={containerRef} className={`w-full h-full overflow-hidden border-b ${theme.toolbarBorder} relative bg-[color:var(--kp-stave-bg)]`}>
+        <div ref={containerRef} className="w-full h-full overflow-hidden relative bg-[color:var(--kp-stave-bg)]">
             <StaveBackgroundSVG theme={theme} />
             <canvas ref={canvasRef} className="block w-full h-full absolute top-0 left-0" />
         </div>

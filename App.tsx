@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
-import VirtualKey from './components/VirtualKey';
+import ComputerKeyboard from './components/ComputerKeyboard';
 import PianoKeyboard from './components/PianoKeyboard';
 import StaveVisualizer from './components/StaveVisualizer';
 import WaterfallVisualizer from './components/WaterfallVisualizer';
@@ -12,16 +12,15 @@ import InfoModal from './components/InfoModal';
 import TakesPanel from './components/TakesPanel';
 import FingeringCoach from './components/FingeringCoach';
 import PianoRoll from './components/PianoRoll';
+import PracticeHud from './components/PracticeHud';
+import LearnView from './components/LearnView';
+import ResultCard, { type PracticeResult } from './components/ResultCard';
 import { SettingsProvider, useSettings } from './contexts/SettingsContext';
 import { SynthProvider, useSynth } from './contexts/SynthContext';
 import { MetronomeProvider, useMetronome } from './contexts/MetronomeContext';
 import { audioEngine } from './services/audioEngine';
 import { generateMidiFile, parseMidiFile } from './services/midiIO';
-import {
-  ALL_ROWS,
-  IMMUNE_TO_MODIFIERS,
-  getTransposedNote
-} from './constants';
+import { getTransposedNote } from './constants';
 import { Loader2, Minimize } from 'lucide-react';
 import { TriggerNote, type RecordedEvent, type MainView, type AutoCaptureMode } from './types';
 import { useMidiDevice } from './hooks/useMidiDevice';
@@ -30,39 +29,29 @@ import { useKeyboardInput } from './hooks/useKeyboardInput';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { useRecordingState } from './hooks/useRecordingState';
 import { useTakeHistory } from './hooks/useTakeHistory';
+import { useStoredFlag } from './hooks/useStoredFlag';
+import { useProgress } from './hooks/useProgress';
+import { usePracticeScore, type PracticeSummary } from './hooks/usePracticeScore';
+import { isSamePiece, useLessonPlayer, type ActiveLesson, type LessonMode } from './hooks/useLessonPlayer';
+import { useLessonSettings } from './hooks/useLessonSettings';
 import { suggestOctave } from './services/autoFingering';
 import { useFingeringPlan } from './hooks/useFingeringPlan';
 import { EMPTY_INSTRUCTION, type GuideInstruction } from './services/practiceGuide';
+import { LESSONS, resultKey } from './services/songbook';
 
 // ─── Inner App (consumes contexts) ──────────────────────────────
 
 const MAX_TRIGGER_NOTES = 500;
 const WAIT_MODE_STORAGE_KEY = 'keypiano.waitMode.v1';
+// Full-size keyboards can combine altered main-block notes with fixed-pitch
+// numpad notes; players without a numpad can opt out in Settings.
 // v1 saved its old laptop default as "off" even without a user choice. Start
 // the full-size default once in v2, then remember explicit changes as before.
 const NUMPAD_HINTS_STORAGE_KEY = 'keypiano.numpadHints.v2';
-
-// Full-size keyboards can combine altered main-block notes with fixed-pitch
-// numpad notes. Players without a numpad can opt out in Settings.
-const readNumpadHintsPreference = () => {
-  try {
-    return localStorage.getItem(NUMPAD_HINTS_STORAGE_KEY) !== 'off';
-  } catch {
-    return true;
-  }
-};
+const WRONG_FLASH_MS = 300;
+const LESSON_IDS = LESSONS.map(lesson => lesson.id);
 
 const formatOctave = (octave: number) => (octave > 0 ? `+${octave}` : String(octave));
-
-// Wait mode is on unless the player turned it off: it is what makes practice
-// mode usable for someone still learning a piece.
-const readWaitModePreference = () => {
-  try {
-    return localStorage.getItem(WAIT_MODE_STORAGE_KEY) !== 'off';
-  } catch {
-    return true;
-  }
-};
 
 const isInteractiveTarget = (target: EventTarget | null): boolean => {
   if (!(target instanceof HTMLElement)) return false;
@@ -84,8 +73,13 @@ const isTextEntryTarget = (target: HTMLElement): boolean => (
 
 const EMPTY_GUIDE = new Map<string, number>();
 
+const initialView = (): MainView => {
+  const requested = new URLSearchParams(window.location.search).get('view');
+  return requested === 'arrange' || requested === 'learn' ? requested : 'keyboard';
+};
+
 const AppInner: React.FC = () => {
-  const { theme, t, isZenMode, setIsZenMode } = useSettings();
+  const { theme, t, language, isZenMode, setIsZenMode } = useSettings();
   const {
     isLoading, ensureAudioStarted, currentInstrument, keyVelocity, setKeyVelocity,
     transposeBase, setTransposeBase, octaveShift, setOctaveShift,
@@ -94,7 +88,7 @@ const AppInner: React.FC = () => {
   const { setIsMetronomeOn, bpm } = useMetronome();
 
   // View state
-  const [mainView, setMainView] = useState<MainView>(() => new URLSearchParams(window.location.search).get('view') === 'arrange' ? 'arrange' : 'keyboard');
+  const [mainView, setMainView] = useState<MainView>(initialView);
   const [autoCapture, setAutoCapture] = useState(true);
   const [autoCaptureMode, setAutoCaptureMode] = useState<AutoCaptureMode>('continuous');
   const [showStandardPiano, setShowStandardPiano] = useState(true);
@@ -107,15 +101,17 @@ const AppInner: React.FC = () => {
   const [pianoHeight, setPianoHeight] = useState(180);
   const [isToolbarOpen, setIsToolbarOpen] = useState(true);
   const [isPortraitMobile, setIsPortraitMobile] = useState(false);
-  const [isPracticeMode, setIsPracticeMode] = useState(false);
-  const [isWaitMode, setIsWaitMode] = useState(readWaitModePreference);
-  const [useNumpadHints, setUseNumpadHints] = useState(readNumpadHintsPreference);
+  const [isPracticeMode, setPracticeFlag] = useState(false);
+  // On by default: waiting is what makes practice usable while learning a piece.
+  const [isWaitMode, setIsWaitMode] = useStoredFlag(WAIT_MODE_STORAGE_KEY);
+  const [useNumpadHints, setUseNumpadHints] = useStoredFlag(NUMPAD_HINTS_STORAGE_KEY);
   const [playbackSpeed, setPlaybackSpeed] = useState(1.0);
 
   // UI panels
   const [showInfo, setShowInfo] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showTakes, setShowTakes] = useState(false);
+  const [practiceResult, setPracticeResult] = useState<PracticeResult | null>(null);
   const takesButtonRef = useRef<HTMLButtonElement>(null);
   const closeTakes = useCallback(() => setShowTakes(false), []);
   const settingsRef = useRef<HTMLDivElement>(null);
@@ -154,8 +150,7 @@ const AppInner: React.FC = () => {
 
   // Responsive
   const isNarrowViewport = useMediaQuery('(max-width: 1023px)');
-  const isLgUp = useMediaQuery('(min-width: 1024px)');
-  useEffect(() => { setShowStandardPiano(!isNarrowViewport); setPianoHeight(isNarrowViewport ? 120 : 180); setIsToolbarOpen(!isNarrowViewport); }, [isNarrowViewport]);
+  useEffect(() => { setShowStandardPiano(!isNarrowViewport); setPianoHeight(isNarrowViewport ? 120 : Math.min(230, Math.round(window.innerHeight * 0.25))); setIsToolbarOpen(!isNarrowViewport); }, [isNarrowViewport]);
 
   useEffect(() => {
     const checkLayout = () => { const w = window.innerWidth; setIsPortraitMobile(window.innerHeight > w && w < 1024); };
@@ -175,32 +170,6 @@ const AppInner: React.FC = () => {
     activeKeys, setActiveKeys, keymapId, setKeymapId, currentKeyMap, tempTranspose,
     handleKeyDown, handleKeyUp, getEffectiveTranspose, activeKeysRef, resetKeyboardState,
   } = useKeyboardInput('freepiano');
-  const focusableVirtualCodes = useMemo(
-    () => Array.from(new Set(ALL_ROWS.flat().filter(key => !key.isDummy).map(key => key.code))),
-    []
-  );
-  const [focusedVirtualKeyCode, setFocusedVirtualKeyCode] = useState(focusableVirtualCodes[0] ?? '');
-  const virtualKeyRefs = useRef(new Map<string, HTMLDivElement>());
-  const registerVirtualKeyRef = useCallback((code: string, element: HTMLDivElement | null) => {
-    if (element) virtualKeyRefs.current.set(code, element);
-    else virtualKeyRefs.current.delete(code);
-  }, []);
-  const moveVirtualKeyFocus = useCallback((
-    code: string,
-    direction: 'previous' | 'next' | 'first' | 'last'
-  ) => {
-    const currentIndex = focusableVirtualCodes.indexOf(code);
-    let nextIndex = currentIndex;
-    if (direction === 'previous') nextIndex = Math.max(0, currentIndex - 1);
-    if (direction === 'next') nextIndex = Math.min(focusableVirtualCodes.length - 1, currentIndex + 1);
-    if (direction === 'first') nextIndex = 0;
-    if (direction === 'last') nextIndex = focusableVirtualCodes.length - 1;
-    const nextCode = focusableVirtualCodes[nextIndex];
-    if (!nextCode) return;
-    setFocusedVirtualKeyCode(nextCode);
-    requestAnimationFrame(() => virtualKeyRefs.current.get(nextCode)?.focus());
-  }, [focusableVirtualCodes]);
-
   // Keys for imported notes, chosen once per piece, keymap and transposition
   // so a hinted note never jumps to another key while it approaches.
   const fingeringOptions = useMemo(() => ({ useNumpad: useNumpadHints }), [useNumpadHints]);
@@ -217,35 +186,54 @@ const AppInner: React.FC = () => {
   // Playback clear helper
   const clearPlaybackVisuals = useCallback(() => { setPlaybackKeys(new Set()); setPlaybackNotes(new Set()); setGuideKeys(EMPTY_GUIDE); setGuideNotes(EMPTY_GUIDE); setGuideInstruction(EMPTY_INSTRUCTION); }, []);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(WAIT_MODE_STORAGE_KEY, isWaitMode ? 'on' : 'off');
-    } catch {
-      // The preference still applies for this session.
-    }
-  }, [isWaitMode]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(NUMPAD_HINTS_STORAGE_KEY, useNumpadHints ? 'on' : 'off');
-    } catch {
-      // The preference still applies for this session.
-    }
-  }, [useNumpadHints]);
+  // Practice progress and scoring
+  const { progress, trackNote, saveResult, setGoalMinutes } = useProgress();
+  const handlePracticeFinish = (summary: PracticeSummary) => {
+    const key = activeLesson && resultKey(activeLesson.lesson.id, activeLesson.hand);
+    const previous = key ? progress.lessons[key] : undefined;
+    if (key) saveResult(key, { stars: summary.stars, accuracy: summary.accuracy, bestCombo: summary.tally.bestCombo });
+    setPracticeResult({
+      ...summary,
+      title: activeLesson?.lesson.title[language] ?? '',
+      isNewBest: previous !== undefined && (summary.stars > previous.stars || summary.accuracy > previous.accuracy),
+    });
+  };
+  const { tally, handlePracticeEvent } = usePracticeScore({ events: recordedEvents, isWaitMode, playbackSpeed, onFinish: handlePracticeFinish });
 
   // Audio scheduler
   const {
-    isPlayingBack, togglePlayback, pausePlayback, seekPlayback, changePlaybackSpeedAnchor,
+    isPlayingBack, startPlayback, togglePlayback, pausePlayback, seekPlayback, changePlaybackSpeedAnchor,
     waitingRemaining, registerUserNote, skipWaitingNotes,
   } = useAudioScheduler({
     recordingRef, isPracticeMode, isWaitMode, playbackSpeed,
     keyAssignments,
     setPlaybackKeys, setPlaybackNotes, setTriggerNotes, setPlaybackTempTranspose,
     setGuideKeys, setGuideNotes, setGuideInstruction, setElapsedTime: (t: number) => recordingDispatch({ type: 'SET_ELAPSED', elapsed: t }), elapsedTime,
+    onPracticeEvent: handlePracticeEvent,
   });
+  const changePlaybackSpeed = useCallback((newSpeed: number) => {
+    changePlaybackSpeedAnchor(newSpeed);
+    setPlaybackSpeed(newSpeed);
+  }, [changePlaybackSpeedAnchor]);
+  /** The speed control belongs to practice mode, so a slower speed ends with it. */
+  const setIsPracticeMode = useCallback((isOn: boolean) => {
+    setPracticeFlag(isOn);
+    if (!isOn) changePlaybackSpeed(1);
+  }, [changePlaybackSpeed]);
+  const handleUserNote = useCallback((note: string) => {
+    trackNote();
+    return registerUserNote(note);
+  }, [trackNote, registerUserNote]);
+  const [wrongCode, setWrongCode] = useState<string | null>(null);
+  useEffect(() => {
+    if (wrongCode === null) return;
+    const timer = window.setTimeout(() => setWrongCode(null), WRONG_FLASH_MS);
+    return () => window.clearTimeout(timer);
+  }, [wrongCode]);
   const togglePracticePlayback = () => {
     if (sessionRef.current.active) return;
     if (isPracticeMode && (isPlanning || fingeringFailed) && !isPlayingBack) return;
+    cancelStart();
     togglePlayback();
   };
   useEffect(() => {
@@ -263,33 +251,71 @@ const AppInner: React.FC = () => {
 
   const changeView = useCallback((view: MainView) => {
     if (mainView === 'arrange' && sessionRef.current.active) stopRecording();
-    if (view === 'arrange') {
+    if (view === 'arrange' || view === 'learn') {
       if (isPlayingBack) pausePlayback();
       setIsPracticeMode(false);
     }
     setMainView(view);
-  }, [mainView, sessionRef, stopRecording, pausePlayback, isPlayingBack]);
+  }, [mainView, sessionRef, stopRecording, pausePlayback, isPlayingBack, setIsPracticeMode]);
 
   // MIDI device hook
   const { isSustainPedalDown, midiStatus, midiInputCount, requestMidiAccess } = useMidiDevice({
     currentInstrument, onPerformanceEvent: capturePerformanceEvent,
     setTriggerNotes, setActiveMidiNotes,
-    onUserNote: registerUserNote,
+    onUserNote: handleUserNote,
   });
 
   // Saved recordings and imports (IndexedDB)
   const {
-    takes, currentTakeId, isStorageAvailable, saveImport, saveEdits, openTake, deleteTake,
+    takes, currentTakeId, isStorageAvailable, saveImport, saveEdits, openTake, deleteTake, closeTake,
   } = useTakeHistory({
     isRecording, recordingStartTime, recordingRef, readRecordingTime,
     hasEvents: recordedEvents.length > 0,
     loadEvents: events => loadMidiEvents(events, pausePlayback),
   });
   // Every take is saved as it is made, so replacing one only needs a warning
-  // when the browser refused to store it.
+  // when the browser refused to store it. An unedited lesson is never lost.
+  const lessonEventsRef = useRef<RecordedEvent[]>([]);
   const confirmDiscardUnsavedTake = useCallback(() => (
-    isStorageAvailable !== false || recordedEvents.length === 0 || window.confirm(t.takes.confirmDiscard)
-  ), [isStorageAvailable, recordedEvents.length, t.takes.confirmDiscard]);
+    isStorageAvailable !== false || recordedEvents.length === 0
+    || isSamePiece(recordedEvents, lessonEventsRef.current) || window.confirm(t.takes.confirmDiscard)
+  ), [isStorageAvailable, recordedEvents, t.takes.confirmDiscard]);
+
+  // Lessons load like an imported file, but are never saved as one.
+  const loadLesson = useCallback(({ events }: ActiveLesson) => {
+    if (isRecording) {
+      setToast({ message: t.errors.lessonDuringRecording, variant: 'warning' });
+      return false;
+    }
+    if (!confirmDiscardUnsavedTake()) return false;
+    setPracticeResult(null);
+    lessonEventsRef.current = events;
+    loadMidiEvents(events, pausePlayback);
+    closeTake();
+    setMainView('keyboard');
+    return true;
+  }, [isRecording, setToast, t.errors.lessonDuringRecording, confirmDiscardUnsavedTake, loadMidiEvents, pausePlayback, closeTake]);
+  const { activeLesson, loadedLesson, startLesson, restart, cancelStart } = useLessonPlayer({
+    recordedEvents, readPiece: () => recordingRef.current, loadLesson, isPracticeMode, setIsPracticeMode,
+    isPreparing: isPlanning || fingeringFailed, isLoadingSounds: isLoading, startPlayback,
+    isPieceView: mainView !== 'learn' && mainView !== 'arrange',
+  });
+  useLessonSettings(loadedLesson);
+  const restartPiece = (mode: LessonMode) => {
+    setPracticeResult(null);
+    pausePlayback();
+    restart(mode);
+  };
+  const exitPractice = () => {
+    pausePlayback();
+    setIsPracticeMode(false);
+    if (activeLesson) {
+      loadMidiEvents([], pausePlayback);
+      changeView('learn');
+    }
+  };
+  const lessonIndex = activeLesson ? LESSON_IDS.indexOf(activeLesson.lesson.id) : -1;
+  const followingLessonId = lessonIndex >= 0 ? LESSON_IDS[lessonIndex + 1] : undefined;
 
   // Computed visual notes
   const userActiveNotes = useMemo(() => {
@@ -316,7 +342,10 @@ const AppInner: React.FC = () => {
       const vel = Math.min(127, Math.max(0, keyVelocity));
       const finalNote = getTransposedNote(note, totalTranspose);
       activeKeyParamsRef.current.set(code, { note, transpose: totalTranspose });
-      capturePerformanceEvent({ type: 'on', note, code, transpose: totalTranspose, instrumentId: currentInstrument, velocity: vel });
+      capturePerformanceEvent({
+        type: 'on', note, code, transpose: totalTranspose, instrumentId: currentInstrument, velocity: vel,
+        ...(effectiveTranspose === 1 || effectiveTranspose === -1 ? { modifier: effectiveTranspose } : {}),
+      });
       if (audioEngine.isLoaded) {
         audioEngine.playNote(note, totalTranspose, vel);
       } else {
@@ -328,10 +357,10 @@ const AppInner: React.FC = () => {
         });
       }
       setTriggerNotes(prev => [...prev, { note: finalNote, time: Date.now(), type: 'user' }]);
-      registerUserNote(finalNote);
+      if (handleUserNote(finalNote) === 'miss') setWrongCode(code);
     }
     setActiveKeys(prev => { const n = new Set(prev); n.add(code); return n; });
-  }, [capturePerformanceEvent, currentInstrument, keyVelocity, currentKeyMap, getEffectiveTranspose, ensureAudioStarted, synthStateRef, setActiveKeys, setTriggerNotes, registerUserNote]);
+  }, [capturePerformanceEvent, currentInstrument, keyVelocity, currentKeyMap, getEffectiveTranspose, ensureAudioStarted, synthStateRef, setActiveKeys, setTriggerNotes, handleUserNote]);
 
   const stopNoteByCode = useCallback((code: string) => {
     const activeParams = activeKeyParamsRef.current.get(code);
@@ -359,9 +388,9 @@ const AppInner: React.FC = () => {
       });
     }
     setTriggerNotes(prev => [...prev, { note: noteName, time: Date.now(), type: 'user' }]);
-    registerUserNote(noteName);
+    handleUserNote(noteName);
     setActiveMouseNotes(new Set(activeMouseNotesRef.current));
-  }, [capturePerformanceEvent, currentInstrument, ensureAudioStarted, keyVelocity, setTriggerNotes, registerUserNote]);
+  }, [capturePerformanceEvent, currentInstrument, ensureAudioStarted, keyVelocity, setTriggerNotes, handleUserNote]);
 
   const stopNoteByName = useCallback((noteName: string) => {
     if (!activeMouseNotesRef.current.has(noteName)) return;
@@ -401,8 +430,9 @@ const AppInner: React.FC = () => {
 
   // Recording actions
   const stopAndReset = useCallback(() => {
+    cancelStart();
     recordingStopAndReset(pausePlayback);
-  }, [recordingStopAndReset, pausePlayback]);
+  }, [cancelStart, recordingStopAndReset, pausePlayback]);
 
   const toggleRecording = useCallback(() => {
     if (mainView === 'arrange' && !sessionRef.current.active) {
@@ -412,11 +442,6 @@ const AppInner: React.FC = () => {
     if (!isRecording && !confirmDiscardUnsavedTake()) return;
     recordingToggle(clearPlaybackVisuals, pausePlayback);
   }, [mainView, autoCapture, autoCaptureMode, sessionRef, startAppendRecording, recordingRef, isRecording, confirmDiscardUnsavedTake, recordingToggle, clearPlaybackVisuals, pausePlayback]);
-
-  const changePlaybackSpeed = useCallback((newSpeed: number) => {
-    changePlaybackSpeedAnchor(newSpeed);
-    setPlaybackSpeed(newSpeed);
-  }, [changePlaybackSpeedAnchor]);
 
   // Stable refs for event listeners
   const playNoteByCodeRef = useRef(playNoteByCode);
@@ -560,11 +585,13 @@ const AppInner: React.FC = () => {
       const events = parseMidiFile(await file.arrayBuffer());
       loadMidiEvents(events, pausePlayback);
       void saveImport(events, file.name);
+      // The lesson list does not show the piece, so go where it can be played.
+      if (mainView === 'learn') { setMainView('keyboard'); setIsPracticeMode(true); }
     } catch {
       setToast({ message: t.errors.midiParseFailed, variant: 'error' });
     }
     if (fileInputRef.current) fileInputRef.current.value = '';
-  }, [isRecording, confirmDiscardUnsavedTake, pausePlayback, loadMidiEvents, saveImport, setToast, t.errors.importDuringRecording, t.errors.midiParseFailed]);
+  }, [isRecording, confirmDiscardUnsavedTake, pausePlayback, loadMidiEvents, saveImport, mainView, setIsPracticeMode, setToast, t.errors.importDuringRecording, t.errors.midiParseFailed]);
 
   // ─── RENDER ──────────────────────────────────────────────────
   if (isPortraitMobile) {
@@ -576,13 +603,13 @@ const AppInner: React.FC = () => {
   }
 
   return (
-    <div className={`h-screen w-screen ${theme.appBg} flex flex-col overflow-hidden font-sans select-none relative transition-colors duration-300`}>
+    <div className={`${theme.appBg} h-screen w-screen ${theme.toolbarText} flex flex-col overflow-hidden font-sans select-none relative`}>
       <input type="file" ref={fileInputRef} accept=".mid,.midi" onChange={handleFileChange} className="hidden" />
       {toast && <Toast message={toast.message} variant={toast.variant} dismissLabel={t.dismiss} onDismiss={() => setToast(null)} />}
 
       {isZenMode && (
-        <button onClick={() => setIsZenMode(false)} className={`absolute top-4 right-4 z-50 p-2 rounded border transition-colors ${theme.panelBg} ${theme.panelBorder} ${theme.controlOff}`} title={t.exitZenMode} aria-label={t.exitZenMode}>
-          <Minimize className="w-6 h-6" />
+        <button onClick={() => setIsZenMode(false)} className="kp-ctl !h-10 !min-w-10 absolute top-4 right-4 z-50" title={t.exitZenMode} aria-label={t.exitZenMode}>
+          <Minimize className="w-5 h-5" />
         </button>
       )}
 
@@ -594,12 +621,10 @@ const AppInner: React.FC = () => {
           toggleRecording={toggleRecording} togglePlayback={togglePracticePlayback}
           isPracticePreparing={isPracticeMode && (isPlanning || fingeringFailed)}
           practicePreparationLabel={fingeringFailed ? t.fingering.failed : t.fingering.planning}
-          stopAndReset={stopAndReset} changePlaybackSpeed={changePlaybackSpeed}
-          playbackSpeed={playbackSpeed} isPracticeMode={isPracticeMode} setIsPracticeMode={setIsPracticeMode}
-          isWaitMode={isWaitMode} setIsWaitMode={setIsWaitMode}
+          stopAndReset={stopAndReset} isPracticeMode={isPracticeMode} setIsPracticeMode={setIsPracticeMode}
           showTakes={showTakes} setShowTakes={setShowTakes} takesButtonRef={takesButtonRef}
           mainView={mainView} setMainView={changeView} showPiano={showPiano} setShowPiano={setShowPiano}
-          isSustainPedalDown={isSustainPedalDown} isLgUp={isLgUp}
+          isSustainPedalDown={isSustainPedalDown}
           onImportMidi={() => fileInputRef.current?.click()} onExportMidi={handleExportMidi}
           setShowInfo={setShowInfo} setShowSettings={setShowSettings} showSettings={showSettings}
           settingsButtonRef={settingsButtonRef} infoButtonRef={infoButtonRef}
@@ -633,73 +658,48 @@ const AppInner: React.FC = () => {
         onDelete={id => { void deleteTake(id); }}
       />
 
+      {(isPracticeMode || activeLesson) && mainView !== 'learn' && mainView !== 'arrange' && (
+        <PracticeHud
+          activeLesson={activeLesson} isPracticeMode={isPracticeMode} tally={tally} waitingRemaining={waitingRemaining}
+          onSkip={skipWaitingNotes} onRestart={restartPiece} onExit={exitPractice} isCornerTaken={isZenMode}
+          isEmpty={recordedEvents.length === 0} onLessons={() => changeView('learn')} onImportMidi={() => fileInputRef.current?.click()}
+          playbackSpeed={playbackSpeed} onSpeedChange={changePlaybackSpeed} isWaitMode={isWaitMode} onWaitModeChange={setIsWaitMode}
+        />
+      )}
       {isPracticeMode && hasImportedNotes && (
         <FingeringCoach plan={fingeringPlan} instruction={guideInstruction} isPlanning={isPlanning} failed={fingeringFailed} isWaitMode={isWaitMode} />
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col relative overflow-hidden">
+      <div className="flex-1 flex flex-col relative min-h-0">
         {octaveAdvice && !isPlayingBack && !isRecording && (
-          <div role="status" aria-live="polite" className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 rounded-full bg-[color:var(--kp-played)] text-[color:var(--kp-played-ink)] px-4 py-1.5 text-xs shadow-lg">
+          <div role="status" aria-live="polite" className="kp-sheet kp-sheet--note absolute top-3 left-1/2 -translate-x-1/2 z-30">
             <span>
               {t.practiceRange.message
                 .replace('{count}', String(octaveAdvice.unreachableNow))
                 .replace('{octave}', formatOctave(octaveAdvice.octave))
                 .replace('{after}', String(octaveAdvice.unreachableThen))}
             </span>
-            <button type="button" onMouseDown={preventMouseFocus} onClick={() => setOctaveShift(octaveAdvice.octave)} className="rounded-full border border-current px-2 py-0.5 hover:opacity-80">
+            <button type="button" onMouseDown={preventMouseFocus} onClick={() => setOctaveShift(octaveAdvice.octave)} className="kp-ctl kp-ctl--main px-3 whitespace-nowrap">
               {t.practiceRange.apply}
             </button>
           </div>
         )}
-        {waitingRemaining !== null && (
-          <div role="status" aria-live="polite" className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 rounded-full bg-[color:var(--kp-guide)] text-[color:var(--kp-guide-ink)] px-4 py-1.5 text-xs shadow-lg">
-            <span>{t.waitMode.waiting.replace('{count}', String(waitingRemaining))}</span>
-            <button type="button" onMouseDown={preventMouseFocus} onClick={skipWaitingNotes} className="rounded-full border border-current px-2 py-0.5 hover:opacity-80">
-              {t.waitMode.skip}
-            </button>
-          </div>
+        {mainView === 'stave' && <div className="kp-screen flex-1 min-h-0"><StaveVisualizer triggerNotes={triggerNotes} theme={theme} /></div>}
+        {mainView === 'learn' && (
+          <LearnView progress={progress} onGoalChange={setGoalMinutes} onClose={() => changeView('keyboard')} onStart={startLesson} onImportMidi={() => fileInputRef.current?.click()} />
         )}
-        {mainView === 'stave' && <div className="flex-1 overflow-hidden relative bg-black/10"><StaveVisualizer triggerNotes={triggerNotes} theme={theme} /></div>}
         {mainView === 'keyboard' && (
-          <div className={`flex-1 ${theme.keyboardBg} p-2 md:p-6 flex items-center justify-center overflow-hidden relative w-full transition-colors duration-300 min-h-0`}>
-            <div className="grid gap-[3px] sm:gap-[4px] lg:gap-[5px] flex-shrink-0" style={{ gridTemplateColumns: 'repeat(92, 1fr)', gridTemplateRows: 'repeat(6, 1fr)', width: '100%', maxWidth: '1600px', aspectRatio: '23 / 6', maxHeight: '100%' }}>
-              {ALL_ROWS.map((row, rowIdx) => (
-                <React.Fragment key={rowIdx}>
-                  {row.map((k, idx) => {
-                    const baseNote = currentKeyMap[k.code];
-                    let displayedNote = baseNote;
-                    if (baseNote) {
-                      const visualTemp = tempTranspose !== 0 ? tempTranspose : (isPlayingBack ? playbackTempTranspose : 0);
-                      let eff = visualTemp;
-                      if (IMMUNE_TO_MODIFIERS.has(k.code)) eff = 0;
-                      displayedNote = getTransposedNote(baseNote, transposeBase + (octaveShift * 12) + eff);
-                    }
-                    const fingerHint = isPracticeMode ? guideInstruction.fingers.get(k.code) : undefined;
-                    if (fingerHint?.note) displayedNote = fingerHint.note;
-                    return (
-                      <VirtualKey key={k.code + idx} {...k} note={displayedNote}
-                        customLabel={k.code === 'Coffee' ? t.buyCoffee : k.customLabel}
-                        description={t.keyDescriptions[k.code] ?? k.description}
-                        playNoteTemplate={t.playNote}
-                        isActive={activeKeys.has(k.code) || (!isPracticeMode && playbackKeys.has(k.code)) || (k.code === 'ShiftLeft' && (tempTranspose !== 0 ? tempTranspose : (!isPracticeMode && isPlayingBack ? playbackTempTranspose : 0)) === 1) || (k.code === 'ControlLeft' && (tempTranspose !== 0 ? tempTranspose : (!isPracticeMode && isPlayingBack ? playbackTempTranspose : 0)) === -1)}
-                        guideLevel={isPracticeMode ? guideKeys.get(k.code) ?? 0 : 0}
-                        fingerLabel={fingerHint ? `${fingerHint.hand === 'left' ? t.fingering.leftShort : t.fingering.rightShort}${fingerHint.finger}${fingerHint.holding ? '•' : ''}` : undefined}
-                        fingerDescription={fingerHint ? `${t.fingering.finger.replace('{hand}', fingerHint.hand === 'left' ? t.fingering.left : t.fingering.right).replace('{finger}', String(fingerHint.finger))}${fingerHint.holding ? ` · ${t.fingering.hold}` : ''}` : undefined}
-                        onMouseDown={playNoteByCode} onMouseUp={stopNoteByCode} theme={theme}
-                        isTabStop={focusedVirtualKeyCode === k.code}
-                        onMoveFocus={moveVirtualKeyFocus}
-                        registerKeyRef={registerVirtualKeyRef}
-                      />
-                    );
-                  })}
-                </React.Fragment>
-              ))}
-            </div>
-          </div>
+          <ComputerKeyboard
+            keyMap={currentKeyMap} offset={transposeBase + octaveShift * 12}
+            activeKeys={activeKeys} playbackKeys={playbackKeys}
+            tempTranspose={tempTranspose} playbackTempTranspose={isPlayingBack ? playbackTempTranspose : 0}
+            isPracticeMode={isPracticeMode} guideKeys={guideKeys} fingers={guideInstruction.fingers} wrongCode={wrongCode}
+            onKeyDown={playNoteByCode} onKeyUp={stopNoteByCode}
+          />
         )}
         {mainView === 'waterfall' && (
-          <div className="flex-1 flex flex-col w-full relative overflow-hidden p-2">
+          <div className="kp-screen kp-screen--piano flex-1 min-h-0">
             <WaterfallVisualizer recording={recordedEvents} currentTimeMs={elapsedTime} playbackSpeed={playbackSpeed} theme={theme} />
           </div>
         )}
@@ -715,9 +715,20 @@ const AppInner: React.FC = () => {
       {!isZenMode && <StatusBar pianoHeight={pianoHeight} setPianoHeight={setPianoHeight} showPiano={showPiano} isRecording={isRecording} isPlayingBack={isPlayingBack} />}
 
       {!isZenMode && showPiano && (
-        <div className={`${theme.pianoBg} p-1 flex flex-col gap-1 shadow-[0_-5px_15px_rgba(0,0,0,0.5)] z-20 shrink-0 transition-all`} style={{ height: `${pianoHeight}px` }}>
-          <PianoKeyboard activeNotes={pianoVisualNotes} guideNotes={isPracticeMode ? guideNotes : EMPTY_GUIDE} onPlayNote={playNoteByName} onStopNote={stopNoteByName} theme={theme} ariaLabel={t.pianoKeyboard} />
+        <div className="flex flex-col z-20 shrink-0" style={{ height: `${pianoHeight}px` }}>
+          <PianoKeyboard activeNotes={pianoVisualNotes} guideNotes={isPracticeMode ? guideNotes : EMPTY_GUIDE} onPlayNote={playNoteByName} onStopNote={stopNoteByName} ariaLabel={t.pianoKeyboard} />
         </div>
+      )}
+
+      {practiceResult && (
+        <ResultCard
+          result={practiceResult} hasNextLesson={followingLessonId !== undefined}
+          onNext={() => { if (followingLessonId) startLesson(followingLessonId, 'both', 'practice'); }}
+          onAgain={() => restartPiece('practice')}
+          onAgainWithWait={isWaiting => { setIsWaitMode(isWaiting); if (!isWaiting) changePlaybackSpeed(1); restartPiece('practice'); }}
+          onLessons={() => { setPracticeResult(null); changeView('learn'); }}
+          onClose={() => setPracticeResult(null)}
+        />
       )}
 
       <InfoModal show={showInfo} onClose={closeInfo} returnFocusRef={infoButtonRef} />
@@ -726,7 +737,7 @@ const AppInner: React.FC = () => {
         <div
           role="status"
           aria-live="polite"
-          className="absolute bottom-4 right-4 z-50 flex items-center gap-2 rounded-lg bg-black/70 px-3 py-2 text-xs text-white shadow-lg backdrop-blur-md pointer-events-none"
+          className="kp-sheet kp-sheet--note absolute bottom-5 right-5 z-50 pointer-events-none"
         >
           <Loader2 className="w-4 h-4 text-[color:var(--kp-played)] animate-spin" />
           <span>{t.loading}</span>

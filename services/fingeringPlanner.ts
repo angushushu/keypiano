@@ -79,6 +79,8 @@ const MAX_ROW_SPAN = 3;
 const CANDIDATE_LIMIT = 48;
 const PARTIAL_LIMIT = 72;
 const PHRASE_BREAK_MS = 1500;
+/** Outweighs any reach, so a written left-hand part never drifts to the right-hand keys. */
+const LEFT_PART_IN_RIGHT_HAND_COST = 40;
 const FINGERS: Finger[] = [1, 2, 3, 4, 5];
 const MODIFIERS: Modifier[] = [0, 1, -1];
 const fingerOffset = (hand: Hand, finger: Finger) => hand === 'right' ? finger - 2 : 3 - finger;
@@ -155,6 +157,7 @@ function spellingCost(note: Note, modifier: Modifier): number {
 function choicesFor(note: Note, modifier: Modifier, slots: KeySlot[], hands: Map<RecordedEvent, Hand>, options: FingeringOptions, anchors: Record<Hand, KeyPosition>, positions: Map<string, KeyPosition>): { press: Press; cost: number }[] {
     const result: { press: Press; cost: number }[] = [];
     const preferred = hands.get(note.events[0]) ?? 'right';
+    const isLeftPart = note.events[0].hand === 'left';
     const control = modifierPress(modifier, positions);
     for (const slot of slots) {
         if (slot.midi + (slot.isImmune ? 0 : modifier) !== note.midi) continue;
@@ -169,7 +172,8 @@ function choicesFor(note: Note, modifier: Modifier, slots: KeySlot[], hands: Map
                 const press: Press = { slot, note, code: slot.code, hand, finger, modifier: slot.isImmune ? 0 : modifier, step: 0 };
                 if (control && !compatible(press, control)) continue;
                 const fingerBias = Math.abs(slot.x - anchors[hand].x - fingerOffset(hand, finger)) * 0.12;
-                result.push({ press, cost: area + fingerBias + spellingCost(note, press.modifier) });
+                const partCost = isLeftPart && hand === 'right' ? LEFT_PART_IN_RIGHT_HAND_COST : 0;
+                result.push({ press, cost: area + fingerBias + partCost + spellingCost(note, press.modifier) });
             }
         }
     }

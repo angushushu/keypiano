@@ -70,16 +70,16 @@ const InfoModal: React.FC<InfoModalProps> = ({ show, onClose, returnFocusRef }) 
   if (!show) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="about-dialog-title"
         aria-describedby="about-dialog-description"
-        className={`w-full max-w-lg max-h-[calc(100vh-2rem)] rounded-lg shadow-2xl border flex flex-col overflow-hidden ${theme.panelBg} ${theme.panelBorder}`}
+        className="kp-sheet w-full max-w-lg max-h-[calc(100vh-2rem)] flex flex-col"
       >
-        <div className={`flex items-center justify-between p-4 border-b ${theme.panelBorder} ${theme.toolbarBg}`}>
+        <div className={`flex items-center justify-between p-4 border-b ${theme.panelBorder}`}>
           <div className={`flex items-center gap-2 font-bold ${theme.accentText}`}><Info className="w-5 h-5" /><span id="about-dialog-title">{t.aboutTitle}</span></div>
           <button
             ref={closeButtonRef}
@@ -88,8 +88,8 @@ const InfoModal: React.FC<InfoModalProps> = ({ show, onClose, returnFocusRef }) 
               returnFocusRef?.current?.focus();
             }}
             aria-label={t.close}
-            className="rounded p-2 text-current opacity-60 hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-[color:var(--kp-played)]"
-          ><X className="w-5 h-5" /></button>
+            className="kp-ctl"
+          ><X className="w-4 h-4" /></button>
         </div>
         <div className={`p-6 text-sm leading-relaxed overflow-y-auto ${theme.toolbarText}`}>
           <p id="about-dialog-description" className="mb-4"><strong className="text-current opacity-100 font-extrabold">{t.title}</strong> {t.aboutDesc}</p>

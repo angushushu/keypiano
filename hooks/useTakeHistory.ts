@@ -137,6 +137,12 @@ export function useTakeHistory({
         }
     }, []);
 
+    /** Something that is not a take was loaded, so later edits start a new one. */
+    const closeTake = useCallback(() => {
+        editingTakeRef.current = null;
+        setCurrentTakeId(null);
+    }, []);
+
     const deleteTake = useCallback(async (id: string) => {
         try {
             await takeStore.remove(id);
@@ -164,5 +170,6 @@ export function useTakeHistory({
         saveEdits,
         openTake,
         deleteTake,
+        closeTake,
     };
 }

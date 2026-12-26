@@ -1,0 +1,152 @@
+/*
+ * The keys. The keycaps and the piano keys are whole objects lying on the page,
+ * side by side under the same light; everything around them is flat
+ * (controls.css).
+ *
+ * Their light, shade and shadows are rendered from models of the keys by
+ * scripts/render-materials.mjs and laid over the theme's colours as nine
+ * slices, so they fit any size and colour. The numbers in each border-image
+ * are the slices of that picture; its outset is the room left for the shadow.
+ * Themes with plain keys are in flat.css.
+ */
+
+:root {
+  --kp-legend: "Segoe UI Variable Display", "SF Pro Display", Inter, "Segoe UI", system-ui, sans-serif;
+  /* From the edge of the window to the piano and the bars. */
+  --kp-margin: 10px;
+  --kp-piano-width: 1932px;
+
+  --pic-cap: url("./assets/cap.png");
+  --pic-cap-down: url("./assets/cap-down.png");
+  --pic-ivory: url("./assets/ivory.png");
+  --pic-ivory-down: url("./assets/ivory-down.png");
+  --pic-ebony: url("./assets/ebony.png");
+  --pic-ebony-down: url("./assets/ebony-down.png");
+  --pic-plastic: url("./assets/grain-plastic.png");
+}
+@media (min-width: 768px) { :root { --kp-margin: 20px; } }
+
+/* ─── Computer keyboard ─────────────────────────────────────── */
+
+.kp-desk { container-type: size; }
+
+/*
+ * 23 keys wide and 6 high; every size on a cap follows from one key, `--u`.
+ * On a phone the keys take all the width there is; on anything larger they
+ * keep to four fifths of it, and to about the size of real ones.
+ */
+.kp-keys {
+  --u: min(4.2vw, 9vh, 56px);
+  --gap: max(2px, calc(var(--u) * 0.055));
+  --s: calc(var(--u) - var(--gap));
+  width: calc(var(--u) * 23);
+  height: calc(var(--u) * 6);
+  gap: var(--gap);
+}
+@supports (width: 1cqw) {
+  .kp-keys { --u: min(100cqh / 6, max(min(100cqw / 23, 36px), min(80cqw / 23, 56px))); }
+}
+
+.kp-cap {
+  --cap: var(--kp-key-bg);
+  --ink: var(--kp-key-text);
+  --ink-soft: var(--kp-key-label);
+  position: relative;
+  isolation: isolate;
+  border: 1px solid transparent;
+  border-radius: calc(var(--s) * 0.1);
+  border-image: var(--pic-cap) 70 110 134 78 fill
+    / calc(var(--s) * 0.4375) calc(var(--s) * 0.6875) calc(var(--s) * 0.8375) calc(var(--s) * 0.4875)
+    / calc(var(--s) * 0.1) calc(var(--s) * 0.35) calc(var(--s) * 0.5) calc(var(--s) * 0.15) stretch;
+  color: var(--ink);
+  font-family: var(--kp-legend);
+  background-color: var(--cap);
+  background-image: var(--pic-plastic);
+  transition: transform 60ms ease-out, background-color 120ms;
+}
+/* The top of the cap, where the legends are. */
+.kp-cap-face {
+  position: absolute;
+  inset: calc(var(--s) * 0.055) calc(var(--s) * 0.105) calc(var(--s) * 0.175);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.kp-legend-key { position: absolute; top: 9%; left: 8%; font-size: max(calc(var(--u) * 0.18), 7px); font-weight: 500; line-height: 1; color: var(--ink-soft); }
+.kp-legend-key--long { font-size: max(calc(var(--u) * 0.14), 7px); top: 3%; left: 5%; letter-spacing: -0.02em; }
+.kp-legend-note { position: relative; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 0.035); line-height: 0.92; font-size: calc(var(--u) * 0.36); font-weight: 600; }
+/* A long name such as PgUp reaches the middle of the cap: the note makes room for it. */
+@media (min-width: 1280px) { .kp-legend-key--long ~ .kp-legend-note { transform: translateY(calc(var(--u) * 0.1)); } }
+.kp-legend-dots { display: flex; gap: calc(var(--u) * 0.035); height: calc(var(--u) * 0.055); }
+.kp-legend-dots > i { width: calc(var(--u) * 0.055); height: calc(var(--u) * 0.055); border-radius: 50%; background: currentColor; }
+.kp-legend-word { font-size: calc(var(--u) * 0.21); font-weight: 500; line-height: 1; }
+.kp-legend-big { font-size: calc(var(--u) * 0.3); font-weight: 600; line-height: 1; }
+
+.kp-cap--alt { --cap: var(--kp-key-alt-bg); --ink: var(--kp-key-alt-text); --ink-soft: var(--kp-key-alt-text); }
+/* A note on its way: the plastic itself takes on the colour, `--near` says how much. */
+.kp-cap.is-near { background-color: color-mix(in srgb, var(--kp-guide) var(--near), var(--cap)); }
+.kp-cap.is-lit { --ink-soft: var(--ink); }
+.kp-cap.is-played { --cap: var(--kp-played); --ink: var(--kp-played-ink); }
+.kp-cap.is-guided { --cap: var(--kp-guide); --ink: var(--kp-guide-ink); }
+.kp-cap.is-wrong { --cap: var(--kp-rec); --ink: #ffffff; }
+.kp-cap.is-down { border-image-source: var(--pic-cap-down); transform: translateY(calc(var(--u) * 0.03)); }
+
+/* ─── Piano ─────────────────────────────────────────────────── */
+
+/* Nothing overlaps the piano: its keys lie on the page from end to end. */
+.kp-piano { padding: 4px var(--kp-margin) clamp(12px, 2.6vh, 24px); }
+.kp-piano-keys {
+  container-type: inline-size;
+  position: relative;
+  display: flex;
+  width: 100%;
+  max-width: var(--kp-piano-width);
+  height: 100%;
+  margin-inline: auto;
+}
+
+.kp-ivory {
+  --lit: var(--kp-piano-white);
+  /* One white key; the piano has 52. */
+  --w: calc(100cqw / 52 - 2px);
+  position: relative;
+  flex: 1 1 0;
+  margin-inline: 1px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--w) * 0.09);
+  border-image: var(--pic-ivory) 48 48 112 32 fill
+    / calc(var(--w) * 0.75) calc(var(--w) * 0.75) calc(var(--w) * 1.75) calc(var(--w) * 0.5)
+    / calc(var(--w) * 0.25) calc(var(--w) * 0.5) calc(var(--w) * 0.75) calc(var(--w) * 0.25) stretch;
+  background-color: var(--lit);
+  transition: background-color 90ms;
+}
+.kp-ivory.is-down {
+  border-image: var(--pic-ivory-down) 32 16 64 16 fill
+    / calc(var(--w) * 0.5) calc(var(--w) * 0.25) var(--w) calc(var(--w) * 0.25) / 0 stretch;
+}
+
+.kp-ebony {
+  --lit: var(--kp-piano-black);
+  --b: calc(100cqw / 52 * 0.58);
+  position: absolute;
+  top: 0;
+  z-index: 10;
+  height: 63%;
+  border: 1px solid transparent;
+  border-radius: calc(var(--b) * 0.13);
+  border-image: var(--pic-ebony) 41 65 91 29 fill
+    / calc(var(--b) * 0.854) calc(var(--b) * 1.354) calc(var(--b) * 1.896) calc(var(--b) * 0.604)
+    / calc(var(--b) * 0.25) var(--b) var(--b) calc(var(--b) * 0.25) stretch;
+  background-color: var(--lit);
+  transition: background-color 90ms;
+}
+.kp-ebony.is-down { border-image-source: var(--pic-ebony-down); }
+
+.is-lit-played { --lit: var(--kp-played); }
+.kp-ebony.is-lit-played { --lit: var(--kp-played-deep); }
+.is-lit-guide { --lit: var(--kp-guide); }
+.kp-ivory.is-near, .kp-ebony.is-near { background-color: color-mix(in srgb, var(--kp-guide) var(--near), var(--lit)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .kp-cap, .kp-ivory, .kp-ebony { transition: none; }
+}

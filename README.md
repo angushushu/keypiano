@@ -1,6 +1,6 @@
 # KeyPiano
 
-KeyPiano turns a computer keyboard or MIDI keyboard into a polyphonic browser instrument. It is inspired by [FreePiano](https://freepiano.tiwb.com/) and includes an on-screen key map, an 88-key piano, recording, MIDI import/export, practice playback, a metronome, and several sampled instruments.
+KeyPiano turns a computer keyboard or MIDI keyboard into a polyphonic browser instrument. It is inspired by [FreePiano](https://freepiano.tiwb.com/) and includes an on-screen key map, an 88-key piano, recording, MIDI import/export, practice playback, a metronome, 18 sampled instruments, and a few short lessons.
 
 ![KeyPiano keyboard interface](public/screenshot.jpg)
 
@@ -37,9 +37,9 @@ npm run build
 
 ## Themes
 
-**Settings → Theme** offers Night (the default), Day and Studio, plus remade versions of the original Dark, Light, Cyber, Fauvism, Minimalist and Pastel themes. Every theme uses one colour for a key you are pressing and one for a key practice mode wants next, on the computer keyboard, the piano, the waterfall and the stave alike, and toolbar icons only take colour when they are switched on.
+**Settings → Theme** offers Dark (the default: off-white and grey keycaps on a dark page), Night, Day, Studio (cream and brown keycaps), Light, Cyber, Fauvism, Minimalist and Pastel. The keycaps and the piano keys are drawn as real objects that throw a shadow and sink when pressed, and everything around them is flat; Cyber, Fauvism and Minimalist have flat keys too. Every theme uses one colour for a key you are pressing and one for a key practice mode wants next, on the computer keyboard, the piano, the waterfall and the stave alike, and the toolbar has no colour of its own apart from the record button.
 
-A theme is a palette in `theme.ts`: its values become `--kp-*` CSS variables on the page root, and every component styles itself with the shared classes that read them. Unit tests check each palette's text contrast (at least 4.5:1) and that pressed black keys and waterfall notes stand out.
+A theme is a palette in `theme.ts`: its values become `--kp-*` CSS variables on the page root, and the style sheets in `src/` read them: `materials.css` for the keycaps and the piano, `controls.css` for toolbars and panels, `flat.css` for the themes with flat keys. The light, shade and shadow of a key are pictures in `src/assets/`, rendered from a model of the key by `node scripts/render-materials.mjs` and laid over the theme's colour, so one set fits every theme and key width; run the script again after changing the shape or the light in it. Unit tests check each palette's text contrast (at least 4.5:1) and that pressed black keys and waterfall notes stand out.
 
 ## Keyboard shortcuts
 
@@ -131,9 +131,19 @@ keeps track names, programs and channels. Nested same-pitch notes can require
 an extra MIDI channel to preserve their individual durations; if no channel is
 available, export reports this instead of changing their lengths.
 
+## Lessons
+
+Turn on practice mode (graduation-cap button) and choose **Lessons** in the bar that appears. There are 14 lessons in five units, from the first five notes to two hands and sharps. Each one can be played to you first, and two-hand lessons can be practised one hand at a time. A lesson earns up to three stars: one for getting at least half the notes right, two for 90%, and three for 90% at full speed with wait mode off. Accuracy counts wrong presses as well as missed notes.
+
+The same view keeps a daily goal, the number of days in a row with at least a minute of playing, and a calendar of the last 20 weeks. Any playing counts, not only lessons; pauses longer than five seconds do not. This is stored only in the browser (`localStorage`, key `keypiano.progress.v1`), so it stays on that browser and device, and clearing site data erases it. `/?view=learn` opens the view directly.
+
+Lessons are written as text in jianpu, the numbered notation on the keys, in `services/songbook.ts`. To add one, write its melody there; the fingering is planned like that of an imported MIDI file, except that a left-hand part always stays in the left hand.
+
 ## Practice mode
 
-Load a recording or MIDI file, turn on practice mode (graduation-cap button), then press Play. Playback is silent. Keys fill in with colour as their notes approach, like the notes falling in the waterfall view; a fully lit key means play it now. With **wait mode** (hourglass button, on by default) playback stops at each note or chord until you have pressed all of its notes (only the ones still to press stay fully lit), on any input: computer keyboard, on-screen keys or a MIDI keyboard. Notes are matched by pitch, so transposition does not matter. **Skip** moves past notes you cannot reach. Turn wait mode off to play along at a fixed tempo, optionally slowed down with the speed control.
+Start a lesson, or load a recording or MIDI file, turn on practice mode (graduation-cap button) and press Play. Playback is silent. Keys fill in with colour as their notes approach, like the notes falling in the waterfall view; a fully lit key means play it now. With **wait mode** (hourglass button, on by default) playback stops at each note or chord until you have pressed all of its notes (only the ones still to press stay fully lit), on any input: computer keyboard, on-screen keys or a MIDI keyboard. You set the pace: pressing the next notes early moves the piece forward to them. Notes are matched by pitch, so transposition does not matter. **Skip** moves past notes you cannot reach. Turn wait mode off to play along at a fixed tempo, optionally slowed down with the speed control; a note counts when it is pressed within 0.3 seconds of its time.
+
+A key that is not part of the current chord flashes red. When a piece has been played from start to end, a card shows the accuracy, the best run of right notes and the stars, and suggests what to try next.
 
 Pieces you recorded on the computer keyboard light the exact keys you pressed. Imported MIDI is planned in the background before practice playback starts. The full-size default prefers unmodified notes on the numpad/navigation keys and altered notes on the main block with left Shift (`#L`) or left Ctrl (`bL`). For example, D–F#–A uses numpad 2 and 6 with Shift+R in the FreePiano map. The planner keeps several possible paths through the piece, considering note durations, occupied keys/fingers, chord span, modifier reach, movement speed, hand changes and modifier switches. It can keep a chromatic melody on the main block when that avoids repeatedly changing hands.
 
@@ -155,7 +165,7 @@ Chrome or Edge is recommended when using a physical MIDI keyboard. Audio sample 
 
 ## Privacy
 
-KeyPiano runs in the browser and does not upload performances. The site uses Google Analytics to count visits and to record which sample server is chosen and how long its samples take to load (`sample_source_change` and `sample_load` events); nothing you play is sent to it. Selecting the coffee link or a related project opens that external site in a new tab.
+KeyPiano runs in the browser and does not upload performances or practice progress. The site uses Google Analytics to count visits and to record which sample server is chosen and how long its samples take to load (`sample_source_change` and `sample_load` events); nothing you play is sent to it. Selecting the coffee link or a related project opens that external site in a new tab.
 
 ## Production build
 

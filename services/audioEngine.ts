@@ -7,16 +7,41 @@ import { prepareSustainLoop, type SustainLoop } from './sampleLoop';
 // Audio Engine - Sampler Based
 
 // Instrument Definitions
+/** The headings in the instrument menu; labels live in i18n.ts (`t.instrumentGroups`). */
+export const INSTRUMENT_GROUPS = ['keyboards', 'plucked', 'orchestral', 'other'] as const;
+export type InstrumentGroup = typeof INSTRUMENT_GROUPS[number];
+
+interface InstrumentDef {
+    id: string;
+    group: InstrumentGroup;
+    type: 'custom' | 'gm';
+    playback: 'decay' | 'sustain';
+    /** Sustained instruments: how long the attack lasts before a loop may start. */
+    loopAttackSeconds?: number;
+}
+
+// A `gm` id is also the name of its folder in the General MIDI sample set.
+// Names live in i18n.ts (`t.instruments`).
 export const INSTRUMENTS = [
-    { id: 'salamander', name: 'Yamaha C5 Grand (Pro)', type: 'custom', playback: 'decay' }, // New Best Option
-    { id: 'hq_piano', name: 'Standard Piano (Lite)', type: 'custom', playback: 'decay' },
-    { id: 'electric_grand_piano', name: 'Electric Piano', type: 'gm', playback: 'decay' },
-    { id: 'drawbar_organ', name: 'Organ', type: 'gm', playback: 'sustain', loopAttackSeconds: 0.1 },
-    { id: 'acoustic_guitar_steel', name: 'Acoustic Guitar', type: 'gm', playback: 'decay' },
-    { id: 'string_ensemble_1', name: 'String Ensemble', type: 'gm', playback: 'sustain', loopAttackSeconds: 0.3 },
-    { id: 'lead_1_square', name: 'Synth Lead', type: 'gm', playback: 'sustain', loopAttackSeconds: 0.1 },
-    { id: 'synth_drum', name: 'Synth Drum', type: 'gm', playback: 'decay' }
-] as const;
+    { id: 'salamander', group: 'keyboards', type: 'custom', playback: 'decay' }, // Best quality
+    { id: 'hq_piano', group: 'keyboards', type: 'custom', playback: 'decay' },
+    { id: 'electric_grand_piano', group: 'keyboards', type: 'gm', playback: 'decay' },
+    { id: 'electric_piano_1', group: 'keyboards', type: 'gm', playback: 'decay' },
+    { id: 'harpsichord', group: 'keyboards', type: 'gm', playback: 'decay' },
+    { id: 'drawbar_organ', group: 'keyboards', type: 'gm', playback: 'sustain', loopAttackSeconds: 0.1 },
+    { id: 'church_organ', group: 'keyboards', type: 'gm', playback: 'sustain', loopAttackSeconds: 0.3 },
+    { id: 'acoustic_guitar_steel', group: 'plucked', type: 'gm', playback: 'decay' },
+    { id: 'acoustic_guitar_nylon', group: 'plucked', type: 'gm', playback: 'decay' },
+    { id: 'orchestral_harp', group: 'plucked', type: 'gm', playback: 'decay' },
+    { id: 'koto', group: 'plucked', type: 'gm', playback: 'decay' },
+    { id: 'string_ensemble_1', group: 'orchestral', type: 'gm', playback: 'sustain', loopAttackSeconds: 0.3 },
+    { id: 'cello', group: 'orchestral', type: 'gm', playback: 'sustain', loopAttackSeconds: 0.3 },
+    { id: 'flute', group: 'orchestral', type: 'gm', playback: 'sustain', loopAttackSeconds: 0.3 },
+    { id: 'music_box', group: 'other', type: 'gm', playback: 'decay' },
+    { id: 'marimba', group: 'other', type: 'gm', playback: 'decay' },
+    { id: 'lead_1_square', group: 'other', type: 'gm', playback: 'sustain', loopAttackSeconds: 0.1 },
+    { id: 'synth_drum', group: 'other', type: 'gm', playback: 'decay' },
+] as const satisfies readonly InstrumentDef[];
 
 export type InstrumentID = typeof INSTRUMENTS[number]['id'];
 
@@ -24,15 +49,25 @@ export type InstrumentID = typeof INSTRUMENTS[number]['id'];
 // The sample sets are recorded at very different levels. Measured on C2–C6
 // (median RMS over each note's first 0.5 s), Salamander sits near -21 dBFS
 // and the others near -30 to -38 dBFS. These gains bring every instrument
-// to Salamander's loudness without pushing its peaks above Salamander's
-// (-8 dBFS). Strings attack slowly, so their early RMS understates them.
+// to Salamander's loudness, less where that would push its peaks too high.
+// Bowed and blown notes attack slowly, so their early RMS understates them.
 export const INSTRUMENT_LEVEL_DB: Record<InstrumentID, number> = {
     salamander: 0,
     hq_piano: 12,
     electric_grand_piano: 12,
+    electric_piano_1: 9,
+    harpsichord: 14,
     drawbar_organ: 14,
+    church_organ: 8,
     acoustic_guitar_steel: 13,
+    acoustic_guitar_nylon: 14,
+    orchestral_harp: 13,
+    koto: 9,
     string_ensemble_1: 9,
+    cello: 13,
+    flute: 13,
+    music_box: 14,
+    marimba: 10,
     lead_1_square: 8,
     synth_drum: 12,
 };
@@ -110,6 +145,11 @@ const HQ_PIANO_MAP: Record<string, string> = {
 };
 
 // Set 3: General MIDI (gleitz/midi-js-soundfonts - Musyng Kite), one folder per instrument
+
+/** Below this peak (-60 dBFS) a sample is an empty file, not a quiet note. */
+const SILENT_PEAK = 0.001;
+const isSilent = (buffer: AudioBuffer) => Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel))
+    .every(data => data.every(value => Math.abs(value) < SILENT_PEAK));
 
 export type SustainLevel = 'OFF' | 'SHORT' | 'LONG';
 
@@ -457,6 +497,8 @@ export class AudioEngine {
                     if (this.ctx && generation === this.loadGeneration && !signal.aborted) {
                         const audioBuffer = await this.ctx.decodeAudioData(arrayBuffer);
                         if (generation === this.loadGeneration && !signal.aborted) {
+                            // Some sets have empty files at the ends of the keyboard.
+                            if (isSilent(audioBuffer)) throw new Error('Silent sample');
                             const loop = loopAttackSeconds === undefined ? null : prepareSustainLoop(this.ctx, audioBuffer, loopAttackSeconds);
                             // Unusable samples fall back to the nearest loaded
                             // pitch, just like a download/decode failure. A held

@@ -358,27 +358,27 @@ export default function PianoRoll({ events, currentTime, bpm, isRecording, isRec
         } else if (gesture.changed || gesture.mode === 'add') commit(gesture.result);
     };
 
-    const button = `p-1.5 rounded disabled:opacity-35 ${theme.controlOff}`;
+    const button = 'kp-ctl';
     return (
-        <section className={`flex flex-col flex-1 min-h-0 ${theme.panelBg} ${theme.toolbarText}`} onKeyDown={keyboard}>
-            <div className={`flex flex-wrap items-center gap-3 px-3 py-2 border-b ${theme.panelBorder}`}>
+        <section className={`flex flex-col flex-1 min-h-0 ${theme.toolbarText}`} onKeyDown={keyboard}>
+            <div className="flex flex-wrap items-center gap-3 px-[var(--kp-margin)] py-1">
                 <strong className="text-sm">{t.arrange.title}</strong>
                 <label className="flex items-center gap-1.5 text-xs cursor-pointer">
-                    <input type="checkbox" checked={autoCapture} disabled={isRecording || isPlaying} onChange={event => onAutoCapture(event.target.checked)} className="accent-[color:var(--kp-played)]" />{t.arrange.auto}
+                    <input type="checkbox" checked={autoCapture} disabled={isRecording || isPlaying} onChange={event => onAutoCapture(event.target.checked)} className="kp-check" />{t.arrange.auto}
                 </label>
-                <select aria-label={t.arrange.recordMode} title={autoCaptureMode === 'pressed' ? t.arrange.pressedHint : t.arrange.continuousHint} value={autoCaptureMode} disabled={!autoCapture || locked} onChange={event => onAutoCaptureMode(event.target.value === 'pressed' ? 'pressed' : 'continuous')} className={`text-xs rounded border px-1 py-0.5 disabled:opacity-40 ${theme.field}`}>
+                <select aria-label={t.arrange.recordMode} title={autoCaptureMode === 'pressed' ? t.arrange.pressedHint : t.arrange.continuousHint} value={autoCaptureMode} disabled={!autoCapture || locked} onChange={event => onAutoCaptureMode(event.target.value === 'pressed' ? 'pressed' : 'continuous')} className="kp-field text-xs">
                     <option value="continuous">{t.arrange.continuous}</option><option value="pressed">{t.arrange.pressed}</option>
                 </select>
                 <span role="status" className={`text-xs ${isRecording ? 'text-[color:var(--kp-rec)]' : theme.mutedText}`}>{isRecording ? isRecordingPaused ? t.arrange.paused : t.arrange.recording : autoCapture ? autoCaptureMode === 'pressed' ? t.arrange.readyPressed : t.arrange.ready : t.arrange.editing}</span>
                 {!locked && selection.size > 0 && <span aria-live="polite" className={`text-xs ${theme.accentText}`}>{t.arrange.selected.replace('{count}', String(selection.size))}</span>}
-                {isRecording && <button onClick={onStopRecording} className={`flex items-center gap-1 px-2 py-1 rounded text-xs ${theme.controlOn}`}><Square className="w-3 h-3" />{t.arrange.stop}</button>}
-                <div className="flex gap-1 ml-auto">
+                {isRecording && <button onClick={onStopRecording} className="kp-ctl kp-ctl--rec text-xs"><Square className="w-3 h-3" />{t.arrange.stop}</button>}
+                <div className="kp-row ml-auto">
                     <button className={button} aria-label={t.arrange.undo} title={t.arrange.undo} disabled={locked || !past.current.length} onClick={() => undo()}><Undo2 className="w-4 h-4" /></button>
                     <button className={button} aria-label={t.arrange.redo} title={t.arrange.redo} disabled={locked || !future.current.length} onClick={() => undo(true)}><Redo2 className="w-4 h-4" /></button>
                     <button className={button} aria-label={t.arrange.delete} title={t.arrange.delete} disabled={locked || !selection.size} onClick={remove}><Trash2 className="w-4 h-4" /></button>
                     <button className={button} aria-label={t.exportMidi} title={t.exportMidi} disabled={isRecording || !events.length} onClick={onExport}><Download className="w-4 h-4" /></button>
                 </div>
-                <label className="flex items-center gap-1 text-xs">{t.arrange.snap}<select className={`rounded border px-1 py-0.5 ${theme.field}`} aria-label={t.arrange.snap} value={division} disabled={locked} onChange={event => setDivision(Number(event.target.value))}>
+                <label className="flex items-center gap-1 text-xs">{t.arrange.snap}<select className="kp-field text-xs" aria-label={t.arrange.snap} value={division} disabled={locked} onChange={event => setDivision(Number(event.target.value))}>
                     <option value={0}>{t.arrange.free}</option><option value={1}>1/4</option><option value={2}>1/8</option><option value={4}>1/16</option><option value={8}>1/32</option>
                 </select></label>
                 <div role="group" aria-label={t.arrange.zoom} className="flex items-center gap-1 text-xs whitespace-nowrap">{t.arrange.zoom}<button className={button} aria-label={`${t.arrange.zoom} −`} disabled={beatWidth <= 32 || Boolean(gestureRef.current)} onClick={() => setBeatWidth(value => Math.max(32, value / 1.25))}><Minus className="w-3 h-3" /></button><button className={button} aria-label={`${t.arrange.zoom} +`} disabled={beatWidth >= 200 || Boolean(gestureRef.current)} onClick={() => setBeatWidth(value => Math.min(200, value * 1.25))}><Plus className="w-3 h-3" /></button></div>
@@ -386,12 +386,13 @@ export default function PianoRoll({ events, currentTime, bpm, isRecording, isRec
                     <button className={button} aria-label={`${t.arrange.pitchZoom} −`} title={`${t.arrange.pitchZoom} −`} disabled={rowHeight <= MIN_ROW || Boolean(gestureRef.current)} onClick={() => zoomPitch(rowHeight / 1.25)}><Minus className="w-3 h-3" /></button>
                     <span className="w-9 text-center tabular-nums">{Math.round(rowHeight / DEFAULT_ROW * 100)}%</span>
                     <button className={button} aria-label={`${t.arrange.pitchZoom} +`} title={`${t.arrange.pitchZoom} +`} disabled={rowHeight >= MAX_ROW || Boolean(gestureRef.current)} onClick={() => zoomPitch(rowHeight * 1.25)}><Plus className="w-3 h-3" /></button>
-                    <button className={`px-2 py-1 rounded disabled:opacity-35 ${theme.controlOff}`} disabled={!notes.length || Boolean(gestureRef.current)} title={t.arrange.fitHint} onClick={fitPitches}>{t.arrange.fit}</button>
+                    <button className="kp-ctl text-xs" disabled={!notes.length || Boolean(gestureRef.current)} title={t.arrange.fitHint} onClick={fitPitches}>{t.arrange.fit}</button>
                 </div>
                 <span className={`text-[11px] ${theme.mutedText}`}>{bpm} BPM · 4/4</span>
             </div>
-            <div className={`px-3 py-1 text-[11px] border-b ${theme.panelBorder} ${theme.mutedText}`}>{t.arrange.hint}</div>
-            <div ref={scrollRef} className="flex-1 min-h-0 overflow-auto relative" onScroll={event => { const element = event.currentTarget; setViewport({ left: element.scrollLeft, top: element.scrollTop, width: element.clientWidth, height: element.clientHeight }); }}>
+            <div className={`px-[var(--kp-margin)] py-1 text-[11px] ${theme.mutedText}`}>{t.arrange.hint}</div>
+            <div className="kp-screen flex-1 min-h-0 flex">
+            <div ref={scrollRef} className="flex-1 min-w-0 overflow-auto relative" onScroll={event => { const element = event.currentTarget; setViewport({ left: element.scrollLeft, top: element.scrollTop, width: element.clientWidth, height: element.clientHeight }); }}>
                 <div ref={gridRef} data-piano-roll data-row-height={rowHeight} tabIndex={0} role="group" aria-label={t.arrange.grid} className="relative outline-none select-none" style={{ width: width + LABEL, height: RULER + 128 * rowHeight }}
                     onPointerDown={event => { if (event.target === gridRef.current || (event.target as HTMLElement).dataset.rollBackground !== undefined) startGesture(event); }}
                     onPointerMove={moveGesture} onPointerUp={event => finishGesture(event)} onPointerCancel={event => finishGesture(event, true)} onLostPointerCapture={event => finishGesture(event, true)} onContextMenu={event => event.preventDefault()}>
@@ -417,6 +418,7 @@ export default function PianoRoll({ events, currentTime, bpm, isRecording, isRec
                     <div data-roll-playhead aria-hidden="true" onPointerDown={event => event.button === 2 ? startGesture(event) : startSeek(event)} className={`absolute top-7 bottom-0 w-2 z-10 ${isRecording ? 'pointer-events-none' : 'cursor-ew-resize'}`} style={{ left: LABEL + displayTime * pxPerMs - 4, touchAction: 'none' }}><span className="absolute left-1 top-0 bottom-0 w-px" style={{ background: isRecording ? 'var(--kp-rec)' : 'var(--kp-guide)' }} /></div>
                     {!shown.length && <div className={`sticky pointer-events-none text-xs left-20 bottom-6 inline-block px-4 py-2 rounded ${theme.panelBg} ${theme.mutedText}`}>{t.arrange.empty}</div>}
                 </div>
+            </div>
             </div>
         </section>
     );

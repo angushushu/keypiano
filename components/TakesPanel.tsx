@@ -68,7 +68,7 @@ const TakesPanel: React.FC<TakesPanelProps> = ({
       id="keypiano-takes-panel"
       role="dialog"
       aria-labelledby="takes-panel-title"
-      className={`fixed top-2 right-2 w-72 max-h-[calc(100vh-1rem)] overflow-y-auto rounded shadow-xl z-50 p-3 flex flex-col gap-2 border ${theme.panelBg} ${theme.panelBorder}`}
+      className="kp-sheet fixed top-[54px] right-[var(--kp-margin)] w-[19rem] max-h-[calc(100vh-4.25rem)] overflow-y-auto z-50 p-4 flex flex-col gap-2"
     >
       <h2 id="takes-panel-title" className={`flex items-center gap-2 text-sm font-bold ${theme.toolbarText}`}>
         <History className="w-4 h-4" aria-hidden="true" />{t.takes.title}
@@ -105,7 +105,7 @@ const TakesPanel: React.FC<TakesPanelProps> = ({
               <button
                 type="button"
                 onClick={() => { if (window.confirm(t.takes.confirmDelete)) onDelete(take.id); }}
-                className="p-2 rounded text-[color:var(--kp-text-muted)] hover:text-[color:var(--kp-rec)] hover:bg-[color:var(--kp-hover-bg)]"
+                className="kp-ctl hover:text-[color:var(--kp-rec)]"
                 title={t.takes.delete}
                 aria-label={`${t.takes.delete}: ${name}`}
               >

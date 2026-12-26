@@ -1,7 +1,5 @@
-
-
 import React from 'react';
-import { Theme } from '../theme';
+import { Coffee } from 'lucide-react';
 import { getJianpu } from '../constants';
 import { guideFillOpacity } from '../services/practiceGuide';
 
@@ -15,6 +13,8 @@ interface VirtualKeyProps {
   width?: number; // 1u = 4 grid units
   height?: number; // 1 row = 1 grid row (unless spanning)
   isActive: boolean; // User interaction
+  /** Just pressed, but not the note practice asked for. */
+  isWrong?: boolean;
   /** Practice guide brightness: 0 off, rising as the note approaches, 1 = press now. */
   guideLevel?: number;
   fingerLabel?: string;
@@ -27,7 +27,6 @@ interface VirtualKeyProps {
   isTabStop?: boolean;
   onMoveFocus?: (code: string, direction: 'previous' | 'next' | 'first' | 'last') => void;
   registerKeyRef?: (code: string, element: HTMLDivElement | null) => void;
-  theme: Theme; 
 }
 
 
@@ -40,9 +39,11 @@ const VirtualKey: React.FC<VirtualKeyProps> = ({
   width = 1, 
   height = 1,
   isActive, 
+  isWrong = false,
   guideLevel = 0,
   fingerLabel,
   fingerDescription,
+  isModifier,
   isDummy,
   customLabel,
   onMouseDown,
@@ -50,7 +51,6 @@ const VirtualKey: React.FC<VirtualKeyProps> = ({
   isTabStop = false,
   onMoveFocus,
   registerKeyRef,
-  theme
 }) => {
   const mappedNote = note;
   const displayLabel = customLabel || label;
@@ -62,50 +62,34 @@ const VirtualKey: React.FC<VirtualKeyProps> = ({
   const colSpan = Math.round(width * 4);
   const rowSpan = height;
 
-  const style: React.CSSProperties = {
+  const style = {
     gridColumn: `span ${colSpan}`,
     gridRow: `span ${rowSpan}`,
-  };
+    '--near': `${guideFillOpacity(guideLevel) * 100}%`,
+  } as React.CSSProperties;
 
-  const baseClasses = `
-    relative ${theme.keyRadius} flex flex-col items-center justify-center 
-    select-none transition-all duration-75 box-border cursor-pointer
-    w-full h-full 
-  `;
-
-  // --- Theme Based Styling ---
-  const isFunctionKey = (customLabel || code.startsWith('F') || code === 'Escape') && !mappedNote; 
   const isCoffee = code === 'Coffee';
+  const isFunctionKey = !mappedNote && !isCoffee && Boolean(customLabel || code.startsWith('F') || code === 'Escape');
   const isLargeLabel = customLabel === '#L' || customLabel === 'bL';
-  const isGuideNowKey = !isDummy && guideLevel >= 1;
-  const isGuideNow = isGuideNowKey;
-  
-  // Color logic
-  // Text takes the ink of whatever colour fills the key.
-  const mainTextColor = isActive ? theme.keyMainLabelActive : isGuideNowKey ? theme.keyMainLabelGuide : theme.keyMainLabel;
-  
-  const functionTextClass = isLargeLabel 
-    ? `text-[12px] sm:text-[18px] font-bold font-mono ${mainTextColor}` 
-    : (isCoffee 
-        ? `text-[11px] sm:text-[13px] font-medium ${theme.coffeeText} flex items-center justify-center gap-1.5` 
-        : `text-[7px] sm:text-[11px] tracking-tight`);
+  // Home, PgUp and the like would run into the octave dots, so the note moves aside.
+  const isCrowdedLabel = width === 1 && height === 1 && displayLabel.length > 2;
+  const isGuideNow = !isDummy && guideLevel >= 1;
+  // Keys the app has no use for still complete the keyboard, as blank caps.
+  const isBlank = Boolean(isDummy && label);
+  const isAlt = isBlank || isFunctionKey || Boolean(isModifier);
 
-  let stateClass;
-  
-  if (isDummy) {
-      stateClass = theme.keyDummy;
-  } else if (isCoffee) {
-      stateClass = `bg-transparent border-none shadow-none transition-all ${isActive ? 'opacity-100 scale-95' : `opacity-60 hover:opacity-100`}`;
-  } else if (isActive) {
-      // Pressing a key the guide asked for shows your press: that is the feedback.
-      stateClass = theme.keyActive;
-  } else if (isGuideNow) {
-      stateClass = theme.keyPlayback;
-  } else {
-      stateClass = theme.keyBase;
-  }
+  // Pressing a key the guide asked for shows your press: that is the feedback.
+  let stateClass = '';
+  if (isWrong) stateClass = 'is-lit is-wrong is-down';
+  else if (isActive) stateClass = 'is-lit is-played is-down';
+  else if (isGuideNow) stateClass = 'is-lit is-guided';
   // Approaching notes fade in with the same colour they end in.
   const guideOpacity = !isDummy && !isActive ? guideFillOpacity(guideLevel) : 0;
+  const capClass = isCoffee
+    ? 'flex items-center justify-center gap-1.5 cursor-pointer text-[color:var(--kp-keyboard-accent)] opacity-80 hover:opacity-100 transition-opacity'
+    : isDummy && !isBlank
+      ? 'pointer-events-none'
+      : `kp-cap ${isAlt ? 'kp-cap--alt' : ''} ${isBlank ? '' : 'cursor-pointer'} ${stateClass} ${guideOpacity > 0 && !stateClass ? 'is-near' : ''}`;
   
   const handleMouseDown = (e?: React.MouseEvent<HTMLDivElement>) => {
     if (e) {
@@ -134,28 +118,16 @@ const VirtualKey: React.FC<VirtualKeyProps> = ({
       }
   };
 
-  const renderDots = (count: number) => {
-      if (count === 0) return <div className="h-[2px] sm:h-[4px]"></div>;
-      const dotColor = 'bg-current'; 
-
-      return (
-          <div className="flex gap-[1px] justify-center h-[2px] sm:h-[4px]">
-              {Array.from({ length: Math.abs(count) }).map((_, i) => (
-                  <div key={i} className={`w-[2px] h-[2px] sm:w-[3px] sm:h-[3px] rounded-full ${dotColor}`}></div>
-              ))}
-          </div>
-      );
-  };
-
-  const jianpuTextColor = mainTextColor;
-  const labelTextColor = isActive || isGuideNowKey ? `${mainTextColor} opacity-70` : theme.keyText;
+  const renderDots = (count: number) => (
+    <span className="kp-legend-dots">{Array.from({ length: Math.abs(count) }, (_, i) => <i key={i} />)}</span>
+  );
 
   return (
     <div 
         ref={(element) => registerKeyRef?.(code, element)}
         data-virtual-key-code={isDummy ? undefined : code}
         data-guide-finger={fingerLabel}
-        className={`${baseClasses} ${stateClass}`}
+        className={`select-none box-border w-full h-full ${capClass}`}
         style={style}
         role={isDummy ? undefined : 'button'}
         aria-hidden={isDummy || undefined}
@@ -189,47 +161,23 @@ const VirtualKey: React.FC<VirtualKeyProps> = ({
         }}
         onKeyUp={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleMouseUp(); } }}
     >
-      <span
-        aria-hidden="true"
-        className={`absolute inset-0 rounded-[inherit] pointer-events-none transition-opacity duration-150 ${theme.keyGuide}`}
-        style={{ opacity: guideOpacity }}
-      />
-      {!isFunctionKey && !isCoffee && !isDummy && (
-          <span className={`absolute top-[2px] left-[3px] text-[10px] font-sans font-bold leading-none hidden sm:block ${labelTextColor}`}>
-            {displayLabel}
-          </span>
-      )}
-      
-      {(isFunctionKey || isCoffee) && !isDummy && (
-          <span className={`relative ${functionTextClass} ${!isCoffee && !isLargeLabel ? `${theme.keyFunctionText} font-bold font-sans` : ''} ${!isCoffee ? 'hidden sm:block' : ''}`}>
-              {displayLabel}
-          </span>
-      )}
-
-      {jianpu && (
-        <div className={`relative flex flex-col items-center justify-center leading-none ${jianpuTextColor}`}>
-          <div className="mb-[1px] sm:mb-[2px]">
-             {jianpu.diff > 0 ? renderDots(jianpu.diff) : <div className="h-[2px] sm:h-[4px]"></div>}
-          </div>
-          
-          <span className="text-[9px] sm:text-[18px] font-bold font-mono -my-[1px] sm:-my-[2px]">
-             {jianpu.number}
-          </span>
-
-          <div className="mt-[1px] sm:mt-[2px]">
-             {jianpu.diff < 0 ? renderDots(jianpu.diff) : <div className="h-[2px] sm:h-[4px]"></div>}
-          </div>
-        </div>
-      )}
-      
-      {code === 'Space' && (
-          <span className={`relative text-[8px] sm:text-[11px] font-sans mt-1 sm:mt-2 tracking-widest uppercase opacity-50 hidden xs:block ${labelTextColor}`}>
-            KeyPiano
-          </span>
-      )}
-      {fingerLabel && !isDummy && (
-        <span aria-hidden="true" className={`absolute bottom-[2px] right-[2px] rounded border border-current px-[2px] py-[1px] text-[7px] sm:text-[10px] leading-none font-bold pointer-events-none ${mainTextColor}`}>
-          {fingerLabel}
+      {isCoffee && <><Coffee className="w-4 h-4 shrink-0" /><span className="text-[11px] sm:text-[13px] whitespace-nowrap">{displayLabel}</span></>}
+      {!isCoffee && !isDummy && (
+        <span className="kp-cap-face">
+          {mappedNote && <span className={`kp-legend-key ${isCrowdedLabel ? 'kp-legend-key--long hidden xl:block' : 'hidden sm:block'}`}>{displayLabel}</span>}
+          {!mappedNote && <span className={`${isLargeLabel ? 'kp-legend-big' : 'kp-legend-word'} ${code === 'Space' ? 'text-[color:var(--ink-soft)]' : ''}`}>{displayLabel}</span>}
+          {jianpu && (
+            <span className={`kp-legend-note ${fingerLabel ? 'bottom-[7%]' : ''} ${isCrowdedLabel ? 'xl:left-[19%]' : ''}`}>
+              {renderDots(Math.max(0, jianpu.diff))}
+              {jianpu.number}
+              {renderDots(Math.min(0, jianpu.diff))}
+            </span>
+          )}
+          {fingerLabel && (
+            <span aria-hidden="true" className="absolute bottom-0 right-0 rounded-[3px] px-[3px] py-[1px] text-[length:calc(var(--u)*0.155)] leading-none font-semibold pointer-events-none bg-black/75 text-white">
+              {fingerLabel}
+            </span>
+          )}
         </span>
       )}
     </div>

@@ -18,7 +18,7 @@ export default function FingeringCoach({ plan, instruction, isPlanning, failed, 
     const releases = plan.issues.filter(issue => issue.type === 'release').reduce((sum, issue) => sum + issue.count, 0);
     const unreachable = plan.issues.filter(issue => issue.type === 'unreachable').reduce((sum, issue) => sum + issue.count, 0);
     return (
-        <div className={`shrink-0 border-b px-3 py-2 text-[11px] sm:text-xs flex flex-col gap-1 ${theme.toolbarBg} ${theme.toolbarBorder} ${theme.toolbarText}`}>
+        <div className={`kp-bar shrink-0 px-[var(--kp-margin)] pb-1 text-[11px] sm:text-xs flex flex-wrap gap-x-4 gap-y-0.5 ${theme.toolbarText}`}>
             <span>{isPlanning ? t.fingering.planning : failed ? t.fingering.failed : t.fingering.legend}</span>
             {!isPlanning && !failed && plan.issues.length > 0 && (
                 <span className={theme.mutedText}>
@@ -26,7 +26,7 @@ export default function FingeringCoach({ plan, instruction, isPlanning, failed, 
                 </span>
             )}
             {!isWaitMode && rolls > 0 && <span>{t.fingering.useWaitMode}</span>}
-            <span role="status" aria-live="polite">
+            <span role="status" aria-live="polite" className="font-bold">
                 {instruction.releaseCodes.length > 0
                     ? t.fingering.release.replace('{keys}', instruction.releaseCodes.map(code => {
                         const label = KEY_LABELS.get(code) ?? code;

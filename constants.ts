@@ -170,7 +170,7 @@ export const FULL_ROW_0: KeyDef[] = [
   // Gap between Nav block and Numpad (0.5u)
   { code: 'dummy_0_6', label: '', width: 0.5, isDummy: true },
   // Numpad area (4u) - Coffee Button
-  { code: 'Coffee', label: 'Support', customLabel: '☕ Buy me a Coffee', description: 'Open support link', width: 4 }, 
+  { code: 'Coffee', label: 'Support', customLabel: 'Buy me a Coffee', description: 'Open support link', width: 4 },
 ];
 
 export const FULL_ROW_1: KeyDef[] = [

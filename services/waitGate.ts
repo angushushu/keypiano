@@ -6,8 +6,8 @@ import { getTransposedNote, noteToMidi } from '../constants';
 
 /** Note-ons this close together are one chord and must all be pressed. */
 export const CHORD_WINDOW_MS = 60;
-/** Presses this far ahead of a gate (in real time) still count for it. */
-export const EARLY_WINDOW_MS = 400;
+/** Playing along without wait mode: how far off the beat (in real time) a press still counts. */
+export const FOLLOW_WINDOW_MS = 300;
 
 export interface WaitGate {
     /** Track time the clock halts at: the chord's first note-on. */
@@ -65,11 +65,12 @@ export function withHit(gate: WaitGate, pitch: number): WaitGate {
     return { ...gate, hit: [...gate.hit, pitch] };
 }
 
+/** The last chord at or before `timeMs`, or -1 before the first. */
+export function gateIndexAt(gates: WaitGate[], timeMs: number): number {
+    const next = gates.findIndex(gate => gate.timeMs > timeMs);
+    return next < 0 ? gates.length - 1 : next - 1;
+}
+
 export const isGateSatisfied = (gate: WaitGate) => gate.required.every(pitch => gate.hit.includes(pitch));
 
 export const remainingNotes = (gate: WaitGate) => gate.required.filter(pitch => !gate.hit.includes(pitch)).length;
-
-/** Whether a press at `trackTimeMs` is close enough to count toward the gate. */
-export const isWithinGateWindow = (gate: WaitGate, trackTimeMs: number, speed: number) => (
-    trackTimeMs >= gate.timeMs - EARLY_WINDOW_MS * speed
-);

@@ -1,0 +1,112 @@
+/*
+ * Toolbars, panels and dialogs: flat and quiet, so that the keys are the only
+ * objects on the page with light and shadow. A control has no box of its own
+ * until it is under the pointer or switched on.
+ */
+
+.kp-bar { background: var(--kp-bar-bg); }
+.kp-row { display: flex; align-items: center; gap: 2px; }
+
+/* ─── Buttons ───────────────────────────────────────────────── */
+
+.kp-ctl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 32px;
+  height: 32px;
+  padding-inline: 7px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--kp-text-muted);
+  transition: color 120ms, background-color 120ms;
+}
+.kp-ctl:hover:not(:disabled) { color: var(--kp-text); }
+.kp-ctl[aria-pressed="true"], .kp-ctl[aria-expanded="true"]:not(.kp-ctl--menu) { color: var(--kp-text); background-color: var(--kp-hover-bg); }
+.kp-ctl:disabled { opacity: 0.35; cursor: not-allowed; }
+.kp-ctl > svg { stroke-width: 1.75; }
+/* A button in a panel or a list, where nothing else says it can be pressed. */
+.kp-ctl--outline { color: var(--kp-text); border-color: var(--kp-panel-border); }
+.kp-ctl--outline:hover:not(:disabled) { background-color: var(--kp-hover-bg); }
+/* The one thing to do next. */
+.kp-ctl--main, .kp-ctl--main:hover:not(:disabled) { color: var(--kp-played-ink); background-color: var(--kp-played); }
+.kp-ctl--big { min-height: 44px; height: auto; padding: 8px 16px; font-size: 14px; font-weight: 600; }
+.kp-ctl--rec, .kp-ctl--rec:hover:not(:disabled) { color: var(--kp-rec); }
+.kp-ctl--rec[aria-pressed="true"] { color: #ffffff; background-color: var(--kp-rec); }
+/* Fingers need more room than a mouse. */
+@media (pointer: coarse) { .kp-ctl { min-width: 40px; height: 40px; } }
+
+/* ─── Values ────────────────────────────────────────────────── */
+
+.kp-field {
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--kp-text);
+  background-color: transparent;
+  outline: none;
+  transition: background-color 120ms;
+}
+.kp-field:hover:not(:disabled), .kp-field:focus { background-color: var(--kp-hover-bg); }
+.kp-field:focus-visible, .kp-ctl:focus-visible, .kp-slider:focus-visible, .kp-check:focus-visible { outline: 2px solid var(--kp-guide); outline-offset: 1px; }
+.kp-field:disabled { opacity: 0.5; cursor: not-allowed; }
+.kp-sheet .kp-field { border-color: var(--kp-panel-border); }
+input.kp-field { appearance: textfield; font-variant-numeric: tabular-nums; }
+input.kp-field::-webkit-inner-spin-button { appearance: none; margin: 0; }
+/* The two halves of the arrow; there is no other way to draw one on a select. */
+select.kp-field {
+  appearance: none;
+  cursor: pointer;
+  padding: 0 22px 0 8px;
+  text-overflow: ellipsis;
+  background-repeat: no-repeat;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%);
+  background-size: 3.5px 3.5px;
+  background-position: right 11.5px center, right 8px center;
+}
+select.kp-field :is(option, optgroup) { background: var(--kp-panel-bg); color: var(--kp-text); }
+
+.kp-time { min-width: 58px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--kp-text-muted); }
+.kp-time.is-running { color: var(--kp-text); }
+.kp-time.is-recording { color: var(--kp-rec); }
+
+.kp-check { flex: none; width: 15px; height: 15px; accent-color: var(--kp-played); cursor: pointer; }
+
+/* `--fill` is how far along the slider is; the hard stop colours the track up to there. */
+.kp-slider { appearance: none; height: 20px; background: transparent; cursor: pointer; border-radius: 6px; }
+.kp-slider::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--kp-text-muted) var(--fill, 50%), var(--kp-hover-bg) var(--fill, 50%));
+}
+.kp-slider::-moz-range-track {
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--kp-text-muted) var(--fill, 50%), var(--kp-hover-bg) var(--fill, 50%));
+}
+.kp-slider::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4.5px; border-radius: 50%; background: var(--kp-text); }
+.kp-slider::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: var(--kp-text); }
+
+/* ─── Larger pieces ─────────────────────────────────────────── */
+
+/* Panels and dialogs. */
+.kp-sheet {
+  color: var(--kp-text);
+  background-color: var(--kp-panel-bg);
+  border: 1px solid var(--kp-panel-border);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+}
+/* A line of text that comes and goes. */
+.kp-sheet--note { display: flex; align-items: center; gap: 10px; padding: 8px 14px; font-size: 12px; font-weight: 500; }
+/* The stave, the waterfall and the arrangement. */
+.kp-screen { position: relative; margin: 4px var(--kp-margin) 8px; border-radius: 8px; overflow: hidden; }
+/* The waterfall falls on the piano, so it is just as wide. */
+.kp-screen--piano { width: calc(100% - 2 * var(--kp-margin)); max-width: var(--kp-piano-width); margin-inline: auto; }
+/* A bar that fills up. */
+.kp-slot { display: block; height: 4px; border-radius: 4px; overflow: hidden; background-color: var(--kp-hover-bg); }
+/* The colours of a theme in Settings. */
+.kp-chip { width: 14px; height: 14px; border-radius: 3px; }
+/* Sets the height of the piano. */
+.kp-grip { width: 36px; height: 4px; border-radius: 4px; background-color: var(--kp-hover-bg); }

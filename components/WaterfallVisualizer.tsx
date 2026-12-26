@@ -1,8 +1,12 @@
 import React, { useEffect, useRef, useMemo } from 'react';
 import { RecordedEvent } from '../types';
-import { NOTE_NAMES } from '../constants';
+import { PIANO_KEYS } from '../services/pianoLayout';
 import { eventsToRollNotes } from '../services/pianoRoll';
 import { Theme } from '../theme';
+
+/** Notes still to come are a little quieter than the ones sounding now. */
+const UPCOMING_NOTE_ALPHA = 0.72;
+const KEY_BY_MIDI = new Map(PIANO_KEYS.map(key => [key.midi, key]));
 
 interface WaterfallVisualizerProps {
     recording: RecordedEvent[];
@@ -26,44 +30,14 @@ const WaterfallVisualizer: React.FC<WaterfallVisualizerProps> = ({
     const noteBlocksRef = useRef<Array<{ midi: number; startTime: number; endTime: number; isBlack: boolean }>>([]);
     const themeRef = useRef(theme);
 
-    // Pre-calculate positions for all 88 keys to avoid doing it per frame
-    const keyLayout = useMemo(() => {
-        const keys = [];
-        for (let i = 0; i < 88; i++) {
-            const midi = i + 21;
-            const noteName = NOTE_NAMES[midi % 12];
-            keys.push({ midi, isBlack: noteName.includes('#') });
-        }
-        const whiteKeys = keys.filter(k => !k.isBlack);
-        const layout = new Map<number, { xPct: number, widthPct: number, isBlack: boolean }>();
-        
-        const unitWidthPct = 100 / whiteKeys.length;
-        const blackWidthPct = unitWidthPct * 0.65;
-
-        keys.forEach(k => {
-            if (!k.isBlack) {
-                const wIdx = whiteKeys.findIndex(w => w.midi === k.midi);
-                layout.set(k.midi, { xPct: wIdx * unitWidthPct, widthPct: unitWidthPct, isBlack: false });
-            } else {
-                const prevWIdx = whiteKeys.findIndex(w => w.midi === k.midi - 1);
-                layout.set(k.midi, { 
-                    xPct: (prevWIdx + 1) * unitWidthPct - (blackWidthPct / 2), 
-                    widthPct: blackWidthPct, 
-                    isBlack: true 
-                });
-            }
-        });
-        return layout;
-    }, []);
-
     // Produce blocks with start/end time
     const noteBlocks = useMemo(() => {
         return eventsToRollNotes(recording).map(note => ({
             midi: note.pitch, startTime: note.start,
             endTime: note.held ? note.start + 500 : Math.max(note.end, note.start + 50),
-            isBlack: keyLayout.get(note.pitch)?.isBlack ?? false,
+            isBlack: KEY_BY_MIDI.get(note.pitch)?.isBlack ?? false,
         }));
-    }, [recording, keyLayout]);
+    }, [recording]);
 
     useEffect(() => {
         currentTimeRef.current = currentTimeMs;
@@ -141,10 +115,10 @@ const WaterfallVisualizer: React.FC<WaterfallVisualizerProps> = ({
             noteBlocksRef.current.forEach(blk => {
                 if (blk.endTime < visibleStartTime || blk.startTime > visibleEndTime) return;
 
-                const layout = keyLayout.get(blk.midi);
+                const layout = KEY_BY_MIDI.get(blk.midi);
                 if (!layout) return;
 
-                const x = (layout.xPct / 100) * width;
+                const x = (layout.leftPct / 100) * width;
                 const blockWidth = (layout.widthPct / 100) * width;
 
                 const pixelsPerMs = height / (frameLookahead / frameSpeed);
@@ -163,20 +137,9 @@ const WaterfallVisualizer: React.FC<WaterfallVisualizerProps> = ({
                 const radius = Math.min(blockWidth / 3, 4);
 
                 const baseColorHex = blk.isBlack ? (frameTheme?.waterfallBlackHex || '#22c55e') : (frameTheme?.waterfallWhiteHex || '#86efac');
-                const fadedColor = baseColorHex + '0D';
-                
-                const gradient = ctx.createLinearGradient(0, yTop, 0, yBottom);
-                gradient.addColorStop(0, fadedColor);
-                gradient.addColorStop(1, baseColorHex);
-
-                ctx.fillStyle = gradient;
-
-                if (frameTime >= blk.startTime && frameTime <= blk.endTime) {
-                    ctx.shadowBlur = 15;
-                    ctx.shadowColor = baseColorHex;
-                } else {
-                    ctx.shadowBlur = 0;
-                }
+                const isSounding = frameTime >= blk.startTime && frameTime <= blk.endTime;
+                ctx.fillStyle = baseColorHex;
+                ctx.globalAlpha = isSounding ? 1 : UPCOMING_NOTE_ALPHA;
 
                 ctx.beginPath();
                 ctx.roundRect(x + 1, yTop, blockWidth - 2, blockHeight, radius);
@@ -184,9 +147,9 @@ const WaterfallVisualizer: React.FC<WaterfallVisualizerProps> = ({
             });
 
             // Draw Hit Line at the bottom
-            ctx.shadowBlur = 0;
+            ctx.globalAlpha = 1;
             ctx.fillStyle = frameTheme?.palette.played ?? '#f2b544';
-            ctx.fillRect(0, height - 3, width, 3);
+            ctx.fillRect(0, height - 2, width, 2);
 
             animationFrameId = requestAnimationFrame(render);
         };
@@ -197,13 +160,13 @@ const WaterfallVisualizer: React.FC<WaterfallVisualizerProps> = ({
             cancelAnimationFrame(animationFrameId);
             resizeObserver.disconnect();
         };
-    }, [keyLayout]);
+    }, []);
 
     return (
-        <div className="w-full h-full p-1 rounded bg-[color:var(--kp-waterfall-bg)]">
+        <div className="w-full h-full overflow-hidden bg-[color:var(--kp-waterfall-bg)]">
             <canvas 
                 ref={canvasRef} 
-                className="w-full h-full block rounded-t"
+                className="w-full h-full block"
             />
         </div>
     );

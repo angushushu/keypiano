@@ -35,6 +35,9 @@ at least 1500 ms resets posture only when no note spans the rest.
 - The full-size preference favors fixed-pitch right-side keys. Either hand can
   use the main block when needed; compact mode instead favors the source-track
   or pitch-based hand and its usual upper/lower rows.
+- Built-in lessons say which hand each part is written for (`RecordedEvent.hand`).
+  A written left-hand part carries a cost that outweighs any reach, so it stays
+  in the left hand even with a numpad. Imported files have no such field.
 - Movement uses the chord's posture center rather than the last event in a
   file. Shorter onset intervals increase its cost. Each source track's highest
   current note carries a hand-continuity preference; modifier changes also

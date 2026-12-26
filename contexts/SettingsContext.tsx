@@ -17,17 +17,20 @@ interface SettingsContextValue {
 const SettingsContext = createContext<SettingsContextValue | null>(null);
 export const SETTINGS_STORAGE_KEY = 'keypiano.settings.v1';
 
+/** First visit: Chinese for a Chinese browser, English otherwise. */
+const browserLanguage = (): Language => (navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en');
+
 const readStoredSettings = (): { language: Language; themeId: ThemeID } => {
   try {
     const parsed = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) ?? '{}') as Record<string, unknown>;
     return {
-      language: parsed.language === 'zh' ? 'zh' : 'en',
+      language: parsed.language === 'zh' || parsed.language === 'en' ? parsed.language : browserLanguage(),
       themeId: typeof parsed.themeId === 'string' && parsed.themeId in THEMES
         ? parsed.themeId as ThemeID
         : DEFAULT_THEME_ID,
     };
   } catch {
-    return { language: 'en', themeId: DEFAULT_THEME_ID };
+    return { language: browserLanguage(), themeId: DEFAULT_THEME_ID };
   }
 };
 
@@ -54,6 +57,9 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const theme = THEMES[themeId];
     Object.entries(themeCssVariables(theme)).forEach(([name, value]) => root.style.setProperty(name, value));
     root.style.colorScheme = theme.isLight ? 'light' : 'dark';
+    root.dataset.tone = theme.isLight ? 'light' : 'dark';
+    root.dataset.finish = theme.finish;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme.palette.barBg);
   }, [themeId]);
 
   const value = useMemo(() => {

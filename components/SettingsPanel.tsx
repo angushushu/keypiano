@@ -3,7 +3,7 @@ import { Map as MapIcon, Palette, Languages, Usb, Server } from 'lucide-react';
 import { useSettings } from '../contexts/SettingsContext';
 import { useSynth } from '../contexts/SynthContext';
 import { SAMPLE_SOURCES, isSampleSourceID } from '../services/sampleSources';
-import { THEMES, ThemeID } from '../theme';
+import { THEMES, type Theme } from '../theme';
 import { KEYMAP_PRESETS, KeymapID } from '../constants';
 import { Language } from '../i18n';
 
@@ -23,6 +23,15 @@ interface SettingsPanelProps {
   useNumpadHints: boolean;
   setUseNumpadHints: (value: boolean) => void;
 }
+
+/** A theme in miniature: a key, a pressed key and a guided key on its own keyboard colour. */
+const ThemeSwatch: React.FC<{ palette: Theme['palette'] }> = ({ palette }) => (
+  <span aria-hidden="true" className="flex gap-1 justify-center p-2 rounded-[5px]" style={{ background: palette.keyboardBg }}>
+    {[palette.keyBg, palette.keyAltBg, palette.played, palette.guide].map((color, index) => (
+      <span key={index} className="kp-chip" style={{ backgroundColor: color }} />
+    ))}
+  </span>
+);
 
 const SettingsPanel: React.FC<SettingsPanelProps> = ({
   show,
@@ -57,7 +66,6 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
   if (!show) return null;
 
-  const isThemeID = (value: string): value is ThemeID => value in THEMES;
   const isLanguage = (value: string): value is Language => value === 'en' || value === 'zh';
 
   return (
@@ -66,19 +74,19 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
       id="keypiano-settings-panel"
       role="dialog"
       aria-labelledby="settings-panel-title"
-      className={`fixed top-2 right-2 w-64 max-h-[calc(100vh-1rem)] overflow-y-auto rounded shadow-xl z-50 p-3 flex flex-col gap-3 border ${theme.panelBg} ${theme.panelBorder}`}
+      className="kp-sheet fixed top-[54px] right-[var(--kp-margin)] w-[19rem] max-h-[calc(100vh-4.25rem)] overflow-y-auto z-50 p-4 flex flex-col gap-3"
     >
       <h2 id="settings-panel-title" className={`text-sm font-bold ${theme.toolbarText}`}>{t.settings}</h2>
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1.5">
         <label htmlFor="keymap-select" className={`flex items-center gap-2 text-xs px-1 ${theme.toolbarText}`}><MapIcon className="w-3 h-3" /><span>{t.keymap}</span></label>
         <select ref={firstSelectRef} id="keymap-select" value={keymapId} onChange={(e) => {
           const value = e.target.value;
           if (value in KEYMAP_PRESETS) setKeymapId(value as KeymapID);
-        }} className={`text-xs p-1.5 rounded border outline-none focus:border-[color:var(--kp-played)] cursor-pointer ${theme.field}`}>
+        }} className="kp-field w-full text-xs">
           {Object.entries(KEYMAP_PRESETS).map(([id, cfg]) => (<option key={id} value={id}>{cfg.name}</option>))}
         </select>
         <label className={`flex items-start gap-2 text-xs px-1 mt-1 cursor-pointer ${theme.toolbarText}`}>
-          <input type="checkbox" checked={useNumpadHints} onChange={(e) => setUseNumpadHints(e.target.checked)} className="mt-0.5 accent-[color:var(--kp-played)]" />
+          <input type="checkbox" checked={useNumpadHints} onChange={(e) => setUseNumpadHints(e.target.checked)} className="kp-check mt-0.5" />
           <span className="flex flex-col">
             <span>{t.numpadHints.label}</span>
             <span className="text-[11px] opacity-70">{t.numpadHints.hint}</span>
@@ -86,31 +94,34 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
         </label>
       </div>
       <div className={`h-px border-b ${theme.panelBorder}`}></div>
-      <div className="flex flex-col gap-1">
-        <label htmlFor="theme-select" className={`flex items-center gap-2 text-xs px-1 ${theme.toolbarText}`}><Palette className="w-3 h-3" /><span>{t.theme}</span></label>
-        <select id="theme-select" value={themeId} onChange={(e) => {
-          const value = e.target.value;
-          if (isThemeID(value)) setThemeId(value);
-        }} className={`text-xs p-1.5 rounded border outline-none focus:border-[color:var(--kp-played)] cursor-pointer ${theme.field}`}>
-          {Object.values(THEMES).map(th => (<option key={th.id} value={th.id}>{t.themes[th.id]}</option>))}
-        </select>
+      <div className="flex flex-col gap-1.5">
+        <span id="theme-label" className={`flex items-center gap-2 text-xs px-1 ${theme.toolbarText}`}><Palette className="w-3 h-3" /><span>{t.theme}</span></span>
+        <div role="group" aria-labelledby="theme-label" className="grid grid-cols-3 gap-1">
+          {Object.values(THEMES).map(({ id, palette }) => (
+            <button key={id} type="button" aria-pressed={id === themeId} onClick={() => setThemeId(id)}
+              className={`p-1 rounded border-2 flex flex-col gap-1 text-[11px] leading-tight ${theme.toolbarText} ${id === themeId ? 'border-[color:var(--kp-played)]' : 'border-transparent hover:border-[color:var(--kp-panel-border)]'}`}>
+              <ThemeSwatch palette={palette} />
+              <span className="truncate">{t.themes[id]}</span>
+            </button>
+          ))}
+        </div>
       </div>
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1.5">
         <label htmlFor="language-select" className={`flex items-center gap-2 text-xs px-1 ${theme.toolbarText}`}><Languages className="w-3 h-3" /><span>{t.language}</span></label>
         <select id="language-select" value={language} onChange={(e) => {
           const value = e.target.value;
           if (isLanguage(value)) setLanguage(value);
-        }} className={`text-xs p-1.5 rounded border outline-none focus:border-[color:var(--kp-played)] cursor-pointer ${theme.field}`}>
+        }} className="kp-field w-full text-xs">
           <option value="en">English</option><option value="zh">中文</option>
         </select>
       </div>
       <div className={`h-px border-b ${theme.panelBorder}`}></div>
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1.5">
         <label htmlFor="sample-source-select" className={`flex items-center gap-2 text-xs px-1 ${theme.toolbarText}`}><Server className="w-3 h-3" /><span>{t.sampleSource.title}</span></label>
         <select id="sample-source-select" value={sampleSource} disabled={isLoading || isSampleSourceLocked} aria-describedby="sample-source-hint" onChange={(e) => {
           const value = e.target.value;
           if (isSampleSourceID(value)) void handleSampleSourceChange(value);
-        }} className={`text-xs p-1.5 rounded border outline-none focus:border-[color:var(--kp-played)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${theme.field}`}>
+        }} className="kp-field w-full text-xs">
           {SAMPLE_SOURCES.map(source => (<option key={source.id} value={source.id}>{t.sampleSource.options[source.id]}</option>))}
         </select>
         <p id="sample-source-hint" className={`text-[11px] px-1 ${theme.toolbarText} opacity-70`}>{t.sampleSource.hint}</p>
@@ -130,7 +141,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
             type="button"
             disabled={midiStatus === 'requesting'}
             onClick={() => void requestMidiAccess()}
-            className={`rounded px-3 py-2 text-xs font-semibold hover:opacity-90 disabled:cursor-wait disabled:opacity-50 ${theme.controlOn}`}
+            className="kp-ctl kp-ctl--main w-full text-xs font-semibold"
           >
             {midiStatus === 'denied' ? t.midi.retry : t.midi.enable}
           </button>
