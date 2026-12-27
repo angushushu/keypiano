@@ -137,7 +137,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
               <optgroup key={group} label={t.instrumentGroups[group]}>
                 {INSTRUMENTS.filter(inst => inst.group === group).map(inst => (
                   <option key={inst.id} value={inst.id}>
-                    {t.instruments[inst.id]} {t.instruments[`${inst.type}_suffix`]}
+                    {t.instruments[inst.id]} {inst.type === 'custom' ? t.instruments.custom_suffix : t.instruments.gm_suffix}
                   </option>
                 ))}
               </optgroup>
