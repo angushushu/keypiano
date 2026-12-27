@@ -20,6 +20,7 @@ import { SynthProvider, useSynth } from './contexts/SynthContext';
 import { MetronomeProvider, useMetronome } from './contexts/MetronomeContext';
 import { audioEngine } from './services/audioEngine';
 import { generateMidiFile, parseMidiFile } from './services/midiIO';
+import { NbsEmptyError, parseNbsFile } from './services/nbsIO';
 import { getTransposedNote } from './constants';
 import { Loader2, Minimize } from 'lucide-react';
 import { TriggerNote, type RecordedEvent, type MainView, type AutoCaptureMode } from './types';
@@ -581,17 +582,21 @@ const AppInner: React.FC = () => {
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
+    const isNbs = /\.nbs$/i.test(file.name);
     try {
-      const events = parseMidiFile(await file.arrayBuffer());
+      const buffer = await file.arrayBuffer();
+      const { events, skippedDrums } = isNbs ? parseNbsFile(buffer) : { events: parseMidiFile(buffer), skippedDrums: 0 };
       loadMidiEvents(events, pausePlayback);
       void saveImport(events, file.name);
       // The lesson list does not show the piece, so go where it can be played.
       if (mainView === 'learn') { setMainView('keyboard'); setIsPracticeMode(true); }
-    } catch {
-      setToast({ message: t.errors.midiParseFailed, variant: 'error' });
+      if (skippedDrums > 0) setToast({ message: t.nbsDrumsSkipped.replace('{count}', String(skippedDrums)), variant: 'info' });
+    } catch (error) {
+      const nbsMessage = error instanceof NbsEmptyError ? t.errors.nbsNoNotes : t.errors.nbsParseFailed;
+      setToast({ message: isNbs ? nbsMessage : t.errors.midiParseFailed, variant: 'error' });
     }
     if (fileInputRef.current) fileInputRef.current.value = '';
-  }, [isRecording, confirmDiscardUnsavedTake, pausePlayback, loadMidiEvents, saveImport, mainView, setIsPracticeMode, setToast, t.errors.importDuringRecording, t.errors.midiParseFailed]);
+  }, [isRecording, confirmDiscardUnsavedTake, pausePlayback, loadMidiEvents, saveImport, mainView, setIsPracticeMode, setToast, t.errors, t.nbsDrumsSkipped]);
 
   // ─── RENDER ──────────────────────────────────────────────────
   if (isPortraitMobile) {
@@ -604,7 +609,7 @@ const AppInner: React.FC = () => {
 
   return (
     <div className={`${theme.appBg} h-screen w-screen ${theme.toolbarText} flex flex-col overflow-hidden font-sans select-none relative`}>
-      <input type="file" ref={fileInputRef} accept=".mid,.midi" onChange={handleFileChange} className="hidden" />
+      <input type="file" ref={fileInputRef} accept=".mid,.midi,.nbs" onChange={handleFileChange} className="hidden" />
       {toast && <Toast message={toast.message} variant={toast.variant} dismissLabel={t.dismiss} onDismiss={() => setToast(null)} />}
 
       {isZenMode && (

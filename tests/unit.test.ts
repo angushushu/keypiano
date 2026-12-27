@@ -22,6 +22,7 @@ import { audioEngineTests } from './audioEngine.test';
 import { pianoRollTests } from './pianoRoll.test';
 import { recordingClockTests } from './recordingClock.test';
 import { learningTests } from './learning.test';
+import { nbsTests } from './nbsIO.test';
 
 type TestCase = {
   name: string;
@@ -805,7 +806,7 @@ test('the soft clipper is transparent at normal levels and never exceeds full sc
   for (let i = 1; i < size; i++) assert.ok(curve[i] >= curve[i - 1], 'the curve is monotonic');
 });
 
-tests.push(...audioEngineTests, ...pianoRollTests, ...recordingClockTests, ...learningTests);
+tests.push(...audioEngineTests, ...pianoRollTests, ...recordingClockTests, ...learningTests, ...nbsTests);
 
 for (const { name, run } of tests) {
   await run();
