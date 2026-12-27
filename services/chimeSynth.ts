@@ -1,6 +1,6 @@
-// The sound of the `redstone_chime` instrument, computed here instead of
-// downloaded: a struck block with a short, dry ring. It uses no recording, so
-// there is nothing to license and it works offline.
+// Computed notes for the `redstone_chime` instrument: a struck block with a
+// short, dry ring. They cover the keys its samples do not reach, and all keys
+// when the samples cannot be downloaded or decoded.
 
 export const CHIME_SAMPLE_RATE = 44_100;
 

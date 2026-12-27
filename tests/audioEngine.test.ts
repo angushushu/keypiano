@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { AudioEngine, type InstrumentID } from '../services/audioEngine';
 import { CHIME_SAMPLE_RATE, renderChime } from '../services/chimeSynth';
 import { prepareSustainLoop } from '../services/sampleLoop';
+import { midiNumberToNote } from '../constants';
 import { generateMidiFile, parseMidiFile } from '../services/midiIO';
 
 const sampleRate = 1000;
@@ -223,28 +224,43 @@ export const audioEngineTests: { name: string; run: () => void | Promise<void> }
         },
     },
     {
-        name: 'the redstone chime plays all 88 keys, retuned by a semitone at most, without a download',
+        name: 'the redstone chime plays samples within an octave of them and computed notes beyond',
         run: () => withEngine('redstone_chime', (engine, ctx) => {
-            globalThis.fetch = async () => { throw new Error('no network'); };
-            const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-            for (let midi = 21; midi <= 108; midi++) engine.playNote(`${names[midi % 12]}${Math.floor(midi / 12) - 1}`);
+            for (let midi = 21; midi <= 108; midi++) engine.playNote(midiNumberToNote(midi));
             assert.equal(engine.networkErrors.length, 0);
             assert.equal(ctx.sources.length, 88);
-            for (const source of ctx.sources) {
-                assert.ok(source.buffer?.getChannelData(0).some(value => Math.abs(value) > 0.05));
-                assert.ok(Math.abs(12 * Math.log2(source.playbackRate.value)) < 1.001);
+            ctx.sources.forEach((source, index) => {
+                const midi = index + 21;
+                const isSample = source.buffer?.sampleRate === sampleRate;
+                assert.equal(isSample, midi >= 48 && midi <= 95, midiNumberToNote(midi));
+                const shift = 12 * Math.log2(source.playbackRate.value);
+                const nearest = Math.max(60, Math.min(83, midi));
+                if (isSample) assert.ok(Math.abs(shift - (midi - nearest)) < 1e-9, midiNumberToNote(midi));
+                else assert.ok(Math.abs(shift) < 1.001, midiNumberToNote(midi));
                 assert.equal(source.loop, false);
-            }
-            ctx.advanceTo(10);
-            assert.ok(ctx.sources.every(source => source.disconnected), 'the notes die away by themselves');
+            });
         }),
     },
     {
-        name: 'the redstone chime loads with the network down',
-        run: () => withEngine('redstone_chime', async engine => {
-            globalThis.fetch = async () => { throw new Error('no network'); };
-            await engine.init('redstone_chime', 'jsdelivr_gcore');
+        name: 'the redstone chime falls back to computed notes on every key when the network is down',
+        run: () => withEngine('redstone_chime', async (engine, ctx) => {
+            const { warn } = console;
+            const online = globalThis.fetch;
+            console.warn = () => {};
+            try {
+                globalThis.fetch = async () => { throw new Error('no network'); };
+                await engine.init('redstone_chime', 'jsdelivr_gcore');
+                await new Promise(resolve => setTimeout(resolve, 0));
+            } finally {
+                console.warn = warn;
+                globalThis.fetch = online;
+            }
             assert.ok(engine.isLoaded);
+            for (const note of ['A0', 'C4', 'B5', 'C8']) engine.playNote(note);
+            assert.ok(ctx.sources.slice(-4).every(source => source.buffer?.sampleRate === CHIME_SAMPLE_RATE));
+            await engine.init('salamander', 'github');
+            engine.playNote('A0');
+            assert.equal(ctx.sources.at(-1)?.buffer?.sampleRate, sampleRate, 'computed notes do not leak into other instruments');
         }),
     },
     {

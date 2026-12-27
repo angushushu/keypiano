@@ -15,8 +15,7 @@ export type InstrumentGroup = typeof INSTRUMENT_GROUPS[number];
 interface InstrumentDef {
     id: string;
     group: InstrumentGroup;
-    /** `synth` sounds are computed in the browser and need no download. */
-    type: 'custom' | 'gm' | 'synth';
+    type: 'custom' | 'gm' | 'mesecons';
     playback: 'decay' | 'sustain';
     /** Sustained instruments: how long the attack lasts before a loop may start. */
     loopAttackSeconds?: number;
@@ -43,7 +42,7 @@ export const INSTRUMENTS = [
     { id: 'marimba', group: 'other', type: 'gm', playback: 'decay' },
     { id: 'lead_1_square', group: 'other', type: 'gm', playback: 'sustain', loopAttackSeconds: 0.1 },
     { id: 'synth_drum', group: 'other', type: 'gm', playback: 'decay' },
-    { id: 'redstone_chime', group: 'other', type: 'synth', playback: 'decay' },
+    { id: 'redstone_chime', group: 'other', type: 'mesecons', playback: 'decay' },
 ] as const satisfies readonly InstrumentDef[];
 
 export type InstrumentID = typeof INSTRUMENTS[number]['id'];
@@ -73,7 +72,7 @@ export const INSTRUMENT_LEVEL_DB: Record<InstrumentID, number> = {
     marimba: 10,
     lead_1_square: 8,
     synth_drum: 12,
-    redstone_chime: 0, // rendered at Salamander's loudness
+    redstone_chime: -5,
 };
 
 /** Fixed gain ahead of the output limiter: single notes play louder, chords are caught by the limiter. */
@@ -150,6 +149,16 @@ const HQ_PIANO_MAP: Record<string, string> = {
 
 // Set 3: General MIDI (gleitz/midi-js-soundfonts - Musyng Kite), one folder per instrument
 
+// Set 4: note blocks from the Mesecons mod (CC BY 3.0 / CC BY-SA 3.0, credited in Settings), C4 to B5
+const MESECONS_MAP: Record<string, string> = Object.fromEntries([4, 5].flatMap(octave => (
+    NOTE_NAMES.map(name => [
+        `${name}${octave}`,
+        `mesecons_noteblock_${name.toLowerCase().replace('#', 'sharp')}${octave === 5 ? '2' : ''}.ogg`,
+    ])
+)));
+/** How far a note block may be retuned before a computed note sounds better. */
+const MAX_BLOCK_SHIFT = 12;
+
 const LOWEST_PIANO_MIDI = 21;
 const HIGHEST_PIANO_MIDI = 108;
 /** Semitones between samples; the notes in between are retuned by one at most. */
@@ -179,6 +188,8 @@ export class AudioEngine {
     private compressor: DynamicsCompressorNode | null = null;
     private softClipper: WaveShaperNode | null = null;
     private buffers: Map<string, Sample> = new Map();
+    /** Computed notes for keys the samples do not reach, or did not arrive for. */
+    private spareBuffers: Map<string, Sample> = new Map();
     private activeSources: Map<string, ActiveSource[]> = new Map();
     private liveSources = new Set<ActiveSource>();
     private loadGeneration = 0;
@@ -270,6 +281,7 @@ export class AudioEngine {
         this.stopMetronome();
         this.stopAllNotes();
         this.buffers.clear();
+        this.spareBuffers.clear();
         this.networkErrors = [];
         this.isLoaded = false;
 
@@ -425,6 +437,7 @@ export class AudioEngine {
         this.isLoaded = false;
         this.stopAllNotes();
         this.buffers.clear();
+        this.spareBuffers.clear();
         this.networkErrors = [];
         this.currentInstrument = instrumentId;
         this.sampleSource = sampleSource;
@@ -436,8 +449,9 @@ export class AudioEngine {
             await this.loadSamples(getSampleBaseUrl(sampleSource, 'salamander'), SALAMANDER_MAP, generation, controller.signal);
         } else if (instrumentId === 'hq_piano') {
             await this.loadSamples(getSampleBaseUrl(sampleSource, 'hq_piano'), HQ_PIANO_MAP, generation, controller.signal);
-        } else if (instDef.type === 'synth') {
-            this.renderSamples();
+        } else if (instDef.type === 'mesecons') {
+            this.renderSpareNotes();
+            await this.loadSamples(getSampleBaseUrl(sampleSource, 'mesecons'), MESECONS_MAP, generation, controller.signal);
         } else {
             // GM Logic
             const map: Record<string, string> = {};
@@ -457,21 +471,21 @@ export class AudioEngine {
         // recorded in networkErrors), so decoding nothing at all would otherwise
         // leave the engine marked "loaded" while every note stays silent forever.
         // Reject instead: the caller then reports an error and stays retryable.
-        if (this.buffers.size === 0) {
+        if (this.buffers.size === 0 && this.spareBuffers.size === 0) {
             throw new Error(`No audio samples could be loaded for instrument: ${instrumentId}`);
         }
 
         this.isLoaded = true;
     }
 
-    /** Fills the buffers with computed notes, as far apart as the General MIDI samples. */
-    private renderSamples() {
+    /** Computes notes for the whole piano, as far apart as the General MIDI samples. */
+    private renderSpareNotes() {
         if (!this.ctx) return;
         for (let midi = LOWEST_PIANO_MIDI; midi <= HIGHEST_PIANO_MIDI; midi += SAMPLE_STEP) {
             const samples = renderChime(midi);
             const buffer = this.ctx.createBuffer(1, samples.length, CHIME_SAMPLE_RATE);
             buffer.getChannelData(0).set(samples);
-            this.buffers.set(this.midiToStandard(midi), { buffer, loop: null });
+            this.spareBuffers.set(this.midiToStandard(midi), { buffer, loop: null });
         }
     }
 
@@ -585,13 +599,23 @@ export class AudioEngine {
         return octave * 12 + index + 12; 
     }
 
-    private getClosestBuffer(midi: number): (Sample & { distance: number }) | null {
-        if (this.buffers.size === 0) return null;
+    /** The sample to play for a pitch, and the trim that brings it to the common level. */
+    private pickSample(midi: number) {
+        const sample = this.getClosestBuffer(this.buffers, midi);
+        if (this.spareBuffers.size > 0 && (!sample || Math.abs(sample.distance) > MAX_BLOCK_SHIFT)) {
+            const spare = this.getClosestBuffer(this.spareBuffers, midi);
+            return spare && { ...spare, levelDb: 0 }; // rendered at Salamander's loudness
+        }
+        return sample && { ...sample, levelDb: INSTRUMENT_LEVEL_DB[this.currentInstrument] };
+    }
+
+    private getClosestBuffer(buffers: ReadonlyMap<string, Sample>, midi: number): (Sample & { distance: number }) | null {
+        if (buffers.size === 0) return null;
 
         let minDist = Infinity;
         let closestNote = '';
 
-        for (const note of this.buffers.keys()) {
+        for (const note of buffers.keys()) {
             const bufferMidi = this.getNoteNumber(note);
             const dist = midi - bufferMidi;
             if (Math.abs(dist) < Math.abs(minDist)) {
@@ -600,8 +624,8 @@ export class AudioEngine {
             }
         }
 
-        if (closestNote && this.buffers.has(closestNote)) {
-            return { ...this.buffers.get(closestNote)!, distance: minDist };
+        if (closestNote && buffers.has(closestNote)) {
+            return { ...buffers.get(closestNote)!, distance: minDist };
         }
         return null;
     }
@@ -617,7 +641,7 @@ export class AudioEngine {
         if (baseMidi === 0) return;
         
         const targetMidi = baseMidi + transpose;
-        const match = this.getClosestBuffer(targetMidi);
+        const match = this.pickSample(targetMidi);
         
         if (!match) return;
 
@@ -631,7 +655,7 @@ export class AudioEngine {
         }
 
         const gain = this.ctx.createGain();
-        gain.gain.value = velocityToGain(velocity) * dbToGain(INSTRUMENT_LEVEL_DB[this.currentInstrument]);
+        gain.gain.value = velocityToGain(velocity) * dbToGain(match.levelDb);
 
         source.connect(gain);
         gain.connect(this.masterGain);

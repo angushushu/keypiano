@@ -183,7 +183,7 @@ test('localized templates keep the placeholders their call sites fill in', () =>
   }
 });
 
-const SAMPLE_LIBRARIES: SampleLibrary[] = ['salamander', 'hq_piano', 'gm'];
+const SAMPLE_LIBRARIES: SampleLibrary[] = ['salamander', 'hq_piano', 'gm', 'mesecons'];
 
 test('the default GitHub sample source keeps the original upstream URLs', () => {
   assert.equal(getSampleBaseUrl('github', 'salamander'), 'https://tonejs.github.io/audio/salamander/');

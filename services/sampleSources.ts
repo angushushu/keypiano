@@ -2,21 +2,24 @@
 // often slow or unreachable from mainland China, so the same files are also
 // offered through jsDelivr's GitHub mirror and players can pick what works.
 
-export type SampleLibrary = 'salamander' | 'hq_piano' | 'gm';
+export type SampleLibrary = 'salamander' | 'hq_piano' | 'gm' | 'mesecons';
 
 // Mirrors are pinned to a commit so every URL is immutable: jsDelivr then
 // serves it from its long-lived cache, and a moved branch can never swap the
 // audio underneath a cached copy.
+const MESECONS_COMMIT = '0b4c48203233e115efe7599849c94bcfd768d305';
 const REPOS: Record<SampleLibrary, string> = {
     salamander: 'Tonejs/audio@efd8296360f9526e379bfbe5c1698ff54d6a1d34/salamander/',
     hq_piano: 'fuhton/piano-mp3@1238aa3635393ff143f9cc14643fd2d2ad66b8c4/piano-mp3/',
     gm: 'gleitz/midi-js-soundfonts@044fab8e1456bfafc5776e86dfd6bb8697149aef/MusyngKite/',
+    mesecons: `minetest-mods/mesecons@${MESECONS_COMMIT}/mesecons_noteblock/sounds/`,
 };
 
 const jsDelivrBases = (host: string): Record<SampleLibrary, string> => ({
     salamander: `https://${host}/gh/${REPOS.salamander}`,
     hq_piano: `https://${host}/gh/${REPOS.hq_piano}`,
     gm: `https://${host}/gh/${REPOS.gm}`,
+    mesecons: `https://${host}/gh/${REPOS.mesecons}`,
 });
 
 // Display labels live in i18n.ts (`t.sampleSource.options`), keyed by these ids.
@@ -28,6 +31,7 @@ export const SAMPLE_SOURCES = [
             salamander: 'https://tonejs.github.io/audio/salamander/',
             hq_piano: 'https://raw.githubusercontent.com/fuhton/piano-mp3/master/piano-mp3/',
             gm: 'https://gleitz.github.io/midi-js-soundfonts/MusyngKite/',
+            mesecons: `https://raw.githubusercontent.com/minetest-mods/mesecons/${MESECONS_COMMIT}/mesecons_noteblock/sounds/`,
         },
     },
     { id: 'jsdelivr_fastly', bases: jsDelivrBases('fastly.jsdelivr.net') },
