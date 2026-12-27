@@ -148,6 +148,7 @@ interface TranslationSet {
   };
   instruments: Record<InstrumentID, string> & {
     gm_suffix: string;
+    synth_suffix: string;
     custom_suffix: string;
     salamander_hint: string;
     standard_hint: string;
@@ -356,6 +357,7 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
       string_ensemble_1: 'String Ensemble',
       lead_1_square: 'Synth Lead',
       synth_drum: 'Synth Drum',
+      redstone_chime: 'Redstone Chime',
       electric_piano_1: 'Vintage Electric Piano',
       harpsichord: 'Harpsichord',
       church_organ: 'Church Organ',
@@ -367,6 +369,7 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
       music_box: 'Music Box',
       marimba: 'Marimba',
       gm_suffix: '(Fast)',
+      synth_suffix: '(No download)',
       custom_suffix: '(HQ)',
       salamander_hint: 'Requires ~3MB download. Best quality.',
       standard_hint: 'Faster load time. Lower quality.'
@@ -580,6 +583,7 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
       string_ensemble_1: '弦乐合奏',
       lead_1_square: '合成器主音',
       synth_drum: '合成器鼓',
+      redstone_chime: '红石音乐',
       electric_piano_1: '复古电钢琴',
       harpsichord: '羽管键琴',
       church_organ: '管风琴',
@@ -591,6 +595,7 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
       music_box: '八音盒',
       marimba: '马林巴',
       gm_suffix: '(快速)',
+      synth_suffix: '(无需下载)',
       custom_suffix: '(高音质)',
       salamander_hint: '需要下载约 3MB 数据。最佳音质。',
       standard_hint: '加载速度快。音质较低。'

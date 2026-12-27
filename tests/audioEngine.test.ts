@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { AudioEngine, type InstrumentID } from '../services/audioEngine';
+import { CHIME_SAMPLE_RATE, renderChime } from '../services/chimeSynth';
 import { prepareSustainLoop } from '../services/sampleLoop';
 import { generateMidiFile, parseMidiFile } from '../services/midiIO';
 
@@ -218,6 +219,50 @@ export const audioEngineTests: { name: string; run: () => void | Promise<void> }
                     assert.equal(ctx.sources[0].isSounding(10), false, id);
                     assert.ok(ctx.sources[0].disconnected);
                 });
+            }
+        },
+    },
+    {
+        name: 'the redstone chime plays all 88 keys, retuned by a semitone at most, without a download',
+        run: () => withEngine('redstone_chime', (engine, ctx) => {
+            globalThis.fetch = async () => { throw new Error('no network'); };
+            const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+            for (let midi = 21; midi <= 108; midi++) engine.playNote(`${names[midi % 12]}${Math.floor(midi / 12) - 1}`);
+            assert.equal(engine.networkErrors.length, 0);
+            assert.equal(ctx.sources.length, 88);
+            for (const source of ctx.sources) {
+                assert.ok(source.buffer?.getChannelData(0).some(value => Math.abs(value) > 0.05));
+                assert.ok(Math.abs(12 * Math.log2(source.playbackRate.value)) < 1.001);
+                assert.equal(source.loop, false);
+            }
+            ctx.advanceTo(10);
+            assert.ok(ctx.sources.every(source => source.disconnected), 'the notes die away by themselves');
+        }),
+    },
+    {
+        name: 'the redstone chime loads with the network down',
+        run: () => withEngine('redstone_chime', async engine => {
+            globalThis.fetch = async () => { throw new Error('no network'); };
+            await engine.init('redstone_chime', 'jsdelivr_gcore');
+            assert.ok(engine.isLoaded);
+        }),
+    },
+    {
+        name: 'chime notes are in tune, start and end in silence and never clip',
+        run: () => {
+            for (const midi of [21, 45, 69, 93, 108]) {
+                const samples = renderChime(midi);
+                assert.ok(samples.every(value => Number.isFinite(value) && Math.abs(value) <= 0.6), `${midi}`);
+                assert.ok(Math.abs(samples[0]) < 1e-6 && Math.abs(samples[samples.length - 1]) < 1e-6, `${midi}`);
+                assert.deepEqual(samples, renderChime(midi), 'the same pitch always sounds the same');
+                const strengthAt = (hz: number) => {
+                    const step = 2 * Math.PI * hz / CHIME_SAMPLE_RATE;
+                    let [re, im] = [0, 0];
+                    samples.forEach((value, i) => { re += value * Math.cos(step * i); im += value * Math.sin(step * i); });
+                    return Math.hypot(re, im);
+                };
+                const pitch = 440 * 2 ** ((midi - 69) / 12);
+                assert.ok(strengthAt(pitch) > strengthAt(pitch * 2 ** (1 / 12)) && strengthAt(pitch) > strengthAt(pitch / 2 ** (1 / 12)), `${midi} is in tune`);
             }
         },
     },
