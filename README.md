@@ -1,6 +1,6 @@
 # KeyPiano
 
-KeyPiano turns a computer keyboard or MIDI keyboard into a polyphonic browser instrument. It is inspired by [FreePiano](https://freepiano.tiwb.com/) and includes an on-screen key map, an 88-key piano, recording, MIDI import/export, Note Block Studio (`.nbs`) import, practice playback, a metronome, 19 instruments, and a few short lessons.
+KeyPiano turns a computer keyboard or MIDI keyboard into a polyphonic browser instrument. It is inspired by [FreePiano](https://freepiano.tiwb.com/) and includes an on-screen key map, an 88-key piano, recording, MIDI import/export, Note Block Studio (`.nbs`) import, practice playback, a metronome, 18 sampled instruments, and a few short lessons.
 
 ![KeyPiano keyboard interface](public/screenshot.jpg)
 
@@ -188,7 +188,7 @@ The production build includes the web app manifest, service worker, scalable app
 
 ## License
 
-MIT — see [LICENSE](LICENSE). That covers the source code only: instrument samples are fetched from third-party hosts at runtime and remain under their own licences. The Redstone Chime samples are note blocks by the authors of [Mesecons](https://github.com/minetest-mods/mesecons/tree/master/mesecons_noteblock), licensed [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) in the mod's note block folder and [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) in its main licence file; they are loaded unmodified and retuned during playback.
+MIT — see [LICENSE](LICENSE). That covers the source code only: instrument samples are fetched from third-party hosts at runtime and remain under their own licences.
 
 ## Changelog
 

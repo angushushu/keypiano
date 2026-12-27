@@ -13,7 +13,7 @@ export default defineConfig({
         runtimeCaching: [
           {
             // Every host in services/sampleSources.ts, so a sample is cached whichever server it came from.
-            urlPattern: /^https:\/\/(gleitz\.github\.io|tonejs\.github\.io|raw\.githubusercontent\.com|fastly\.jsdelivr\.net|gcore\.jsdelivr\.net)\/.*\.(mp3|ogg)$/i,
+            urlPattern: /^https:\/\/(gleitz\.github\.io|tonejs\.github\.io|raw\.githubusercontent\.com|fastly\.jsdelivr\.net|gcore\.jsdelivr\.net)\/.*\.mp3$/i,
             handler: 'CacheFirst',
             options: {
               cacheName: 'audio-samples-cache',

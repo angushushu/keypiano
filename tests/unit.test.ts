@@ -183,7 +183,7 @@ test('localized templates keep the placeholders their call sites fill in', () =>
   }
 });
 
-const SAMPLE_LIBRARIES: SampleLibrary[] = ['salamander', 'hq_piano', 'gm', 'mesecons'];
+const SAMPLE_LIBRARIES: SampleLibrary[] = ['salamander', 'hq_piano', 'gm'];
 
 test('the default GitHub sample source keeps the original upstream URLs', () => {
   assert.equal(getSampleBaseUrl('github', 'salamander'), 'https://tonejs.github.io/audio/salamander/');
@@ -731,11 +731,6 @@ test('every theme keeps lit keys and notes distinguishable', () => {
       assert.ok(contrast(p.keyboardAccent, p.keyboardBg) >= 3, `${theme.id}: the support link must read on the desk`);
     }
   }
-});
-
-test('the redstone chime has its Chinese and English names', () => {
-  assert.equal(TRANSLATIONS.zh.instruments.redstone_chime, '红石音乐');
-  assert.equal(TRANSLATIONS.en.instruments.redstone_chime, 'Redstone Chime');
 });
 
 test('the piano has 88 keys, each where it is on a real one', () => {

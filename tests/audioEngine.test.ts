@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import { AudioEngine, type InstrumentID } from '../services/audioEngine';
-import { CHIME_SAMPLE_RATE, renderChime } from '../services/chimeSynth';
 import { prepareSustainLoop } from '../services/sampleLoop';
-import { midiNumberToNote } from '../constants';
 import { generateMidiFile, parseMidiFile } from '../services/midiIO';
 
 const sampleRate = 1000;
@@ -220,65 +218,6 @@ export const audioEngineTests: { name: string; run: () => void | Promise<void> }
                     assert.equal(ctx.sources[0].isSounding(10), false, id);
                     assert.ok(ctx.sources[0].disconnected);
                 });
-            }
-        },
-    },
-    {
-        name: 'the redstone chime plays samples within an octave of them and computed notes beyond',
-        run: () => withEngine('redstone_chime', (engine, ctx) => {
-            for (let midi = 21; midi <= 108; midi++) engine.playNote(midiNumberToNote(midi));
-            assert.equal(engine.networkErrors.length, 0);
-            assert.equal(ctx.sources.length, 88);
-            ctx.sources.forEach((source, index) => {
-                const midi = index + 21;
-                const isSample = source.buffer?.sampleRate === sampleRate;
-                assert.equal(isSample, midi >= 48 && midi <= 95, midiNumberToNote(midi));
-                const shift = 12 * Math.log2(source.playbackRate.value);
-                const nearest = Math.max(60, Math.min(83, midi));
-                if (isSample) assert.ok(Math.abs(shift - (midi - nearest)) < 1e-9, midiNumberToNote(midi));
-                else assert.ok(Math.abs(shift) < 1.001, midiNumberToNote(midi));
-                assert.equal(source.loop, false);
-            });
-        }),
-    },
-    {
-        name: 'the redstone chime falls back to computed notes on every key when the network is down',
-        run: () => withEngine('redstone_chime', async (engine, ctx) => {
-            const { warn } = console;
-            const online = globalThis.fetch;
-            console.warn = () => {};
-            try {
-                globalThis.fetch = async () => { throw new Error('no network'); };
-                await engine.init('redstone_chime', 'jsdelivr_gcore');
-                await new Promise(resolve => setTimeout(resolve, 0));
-            } finally {
-                console.warn = warn;
-                globalThis.fetch = online;
-            }
-            assert.ok(engine.isLoaded);
-            for (const note of ['A0', 'C4', 'B5', 'C8']) engine.playNote(note);
-            assert.ok(ctx.sources.slice(-4).every(source => source.buffer?.sampleRate === CHIME_SAMPLE_RATE));
-            await engine.init('salamander', 'github');
-            engine.playNote('A0');
-            assert.equal(ctx.sources.at(-1)?.buffer?.sampleRate, sampleRate, 'computed notes do not leak into other instruments');
-        }),
-    },
-    {
-        name: 'chime notes are in tune, start and end in silence and never clip',
-        run: () => {
-            for (const midi of [21, 45, 69, 93, 108]) {
-                const samples = renderChime(midi);
-                assert.ok(samples.every(value => Number.isFinite(value) && Math.abs(value) <= 0.6), `${midi}`);
-                assert.ok(Math.abs(samples[0]) < 1e-6 && Math.abs(samples[samples.length - 1]) < 1e-6, `${midi}`);
-                assert.deepEqual(samples, renderChime(midi), 'the same pitch always sounds the same');
-                const strengthAt = (hz: number) => {
-                    const step = 2 * Math.PI * hz / CHIME_SAMPLE_RATE;
-                    let [re, im] = [0, 0];
-                    samples.forEach((value, i) => { re += value * Math.cos(step * i); im += value * Math.sin(step * i); });
-                    return Math.hypot(re, im);
-                };
-                const pitch = 440 * 2 ** ((midi - 69) / 12);
-                assert.ok(strengthAt(pitch) > strengthAt(pitch * 2 ** (1 / 12)) && strengthAt(pitch) > strengthAt(pitch / 2 ** (1 / 12)), `${midi} is in tune`);
             }
         },
     },
