@@ -125,14 +125,6 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
           {SAMPLE_SOURCES.map(source => (<option key={source.id} value={source.id}>{t.sampleSource.options[source.id]}</option>))}
         </select>
         <p id="sample-source-hint" className={`text-[11px] px-1 ${theme.toolbarText} opacity-70`}>{t.sampleSource.hint}</p>
-        <p className={`text-[11px] px-1 ${theme.toolbarText} opacity-70`}>
-          {t.sampleSource.blockCredit}{' '}
-          <a href="https://github.com/minetest-mods/mesecons/tree/master/mesecons_noteblock" target="_blank" rel="noopener noreferrer" className="underline">Mesecons</a>
-          {' · '}
-          <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer" className="underline">CC BY 3.0</a>
-          {' / '}
-          <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer" className="underline">CC BY-SA 3.0</a>
-        </p>
       </div>
       <div className={`h-px border-b ${theme.panelBorder}`}></div>
       <div className="flex flex-col gap-2">

@@ -98,7 +98,6 @@ interface TranslationSet {
   sampleSource: {
     title: string;
     hint: string;
-    blockCredit: string;
     options: Record<SampleSourceID, string>;
   };
   takes: {
@@ -307,7 +306,6 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
     sampleSource: {
       title: 'Sample server',
       hint: 'If notes are silent or slow to load, try another server. In mainland China, try a jsDelivr mirror.',
-      blockCredit: 'Redstone Chime samples:',
       options: {
         github: 'GitHub (default)',
         jsdelivr_fastly: 'jsDelivr mirror · Fastly',
@@ -362,7 +360,6 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
       string_ensemble_1: 'String Ensemble',
       lead_1_square: 'Synth Lead',
       synth_drum: 'Synth Drum',
-      redstone_chime: 'Redstone Chime',
       electric_piano_1: 'Vintage Electric Piano',
       harpsichord: 'Harpsichord',
       church_organ: 'Church Organ',
@@ -536,7 +533,6 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
     sampleSource: {
       title: '音源下载线路',
       hint: '如果没有声音或加载很慢，可以换一条线路。中国大陆用户可以优先试试 jsDelivr 线路。',
-      blockCredit: '红石音乐采样来自',
       options: {
         github: 'GitHub（默认）',
         jsdelivr_fastly: 'jsDelivr 镜像 · Fastly',
@@ -591,7 +587,6 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
       string_ensemble_1: '弦乐合奏',
       lead_1_square: '合成器主音',
       synth_drum: '合成器鼓',
-      redstone_chime: '红石音乐',
       electric_piano_1: '复古电钢琴',
       harpsichord: '羽管键琴',
       church_organ: '管风琴',

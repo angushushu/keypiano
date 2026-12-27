@@ -11,9 +11,6 @@ Entries before 1.1.0 are summarised from the commit history.
 ### Added
 
 - Import of Note Block Studio songs (`.nbs`, versions 0 to 6) next to MIDI.
-- Redstone Chime, which plays the note blocks of the Mesecons mod. Keys more
-  than an octave from its samples, and all keys when they cannot be loaded, use
-  a similar sound computed in the browser.
 - Ten more instruments: vintage electric piano, harpsichord, church organ,
   classical guitar, harp, koto, cello, flute, music box and marimba. The
   instrument menu is sorted under four headings.
