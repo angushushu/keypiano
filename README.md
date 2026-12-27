@@ -1,6 +1,6 @@
 # KeyPiano
 
-KeyPiano turns a computer keyboard or MIDI keyboard into a polyphonic browser instrument. It is inspired by [FreePiano](https://freepiano.tiwb.com/) and includes an on-screen key map, an 88-key piano, recording, MIDI import/export, practice playback, a metronome, 18 sampled instruments, and a few short lessons.
+KeyPiano turns a computer keyboard or MIDI keyboard into a polyphonic browser instrument. It is inspired by [FreePiano](https://freepiano.tiwb.com/) and includes an on-screen key map, an 88-key piano, recording, MIDI import/export, practice playback, a metronome, 18 sampled instruments and a synthesised one, and a few short lessons.
 
 ![KeyPiano keyboard interface](public/screenshot.jpg)
 

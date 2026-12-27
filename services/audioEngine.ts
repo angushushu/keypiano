@@ -3,6 +3,7 @@
 import { NOTE_NAMES, FLAT_TO_SHARP } from '../constants';
 import { DEFAULT_SAMPLE_SOURCE, getSampleBaseUrl, SampleSourceID } from './sampleSources';
 import { prepareSustainLoop, type SustainLoop } from './sampleLoop';
+import { CHIME_SAMPLE_RATE, renderChime } from './chimeSynth';
 
 // Audio Engine - Sampler Based
 
@@ -14,7 +15,8 @@ export type InstrumentGroup = typeof INSTRUMENT_GROUPS[number];
 interface InstrumentDef {
     id: string;
     group: InstrumentGroup;
-    type: 'custom' | 'gm';
+    /** `synth` sounds are computed in the browser and need no download. */
+    type: 'custom' | 'gm' | 'synth';
     playback: 'decay' | 'sustain';
     /** Sustained instruments: how long the attack lasts before a loop may start. */
     loopAttackSeconds?: number;
@@ -41,6 +43,7 @@ export const INSTRUMENTS = [
     { id: 'marimba', group: 'other', type: 'gm', playback: 'decay' },
     { id: 'lead_1_square', group: 'other', type: 'gm', playback: 'sustain', loopAttackSeconds: 0.1 },
     { id: 'synth_drum', group: 'other', type: 'gm', playback: 'decay' },
+    { id: 'redstone_chime', group: 'other', type: 'synth', playback: 'decay' },
 ] as const satisfies readonly InstrumentDef[];
 
 export type InstrumentID = typeof INSTRUMENTS[number]['id'];
@@ -70,6 +73,7 @@ export const INSTRUMENT_LEVEL_DB: Record<InstrumentID, number> = {
     marimba: 10,
     lead_1_square: 8,
     synth_drum: 12,
+    redstone_chime: 0, // rendered at Salamander's loudness
 };
 
 /** Fixed gain ahead of the output limiter: single notes play louder, chords are caught by the limiter. */
@@ -145,6 +149,11 @@ const HQ_PIANO_MAP: Record<string, string> = {
 };
 
 // Set 3: General MIDI (gleitz/midi-js-soundfonts - Musyng Kite), one folder per instrument
+
+const LOWEST_PIANO_MIDI = 21;
+const HIGHEST_PIANO_MIDI = 108;
+/** Semitones between samples; the notes in between are retuned by one at most. */
+const SAMPLE_STEP = 3;
 
 /** Below this peak (-60 dBFS) a sample is an empty file, not a quiet note. */
 const SILENT_PEAK = 0.001;
@@ -427,10 +436,12 @@ export class AudioEngine {
             await this.loadSamples(getSampleBaseUrl(sampleSource, 'salamander'), SALAMANDER_MAP, generation, controller.signal);
         } else if (instrumentId === 'hq_piano') {
             await this.loadSamples(getSampleBaseUrl(sampleSource, 'hq_piano'), HQ_PIANO_MAP, generation, controller.signal);
+        } else if (instDef.type === 'synth') {
+            this.renderSamples();
         } else {
             // GM Logic
             const map: Record<string, string> = {};
-            for (let i = 21; i <= 108; i += 3) {
+            for (let i = LOWEST_PIANO_MIDI; i <= HIGHEST_PIANO_MIDI; i += SAMPLE_STEP) {
                 const noteName = this.getNoteNameForGM(i);
                 map[this.midiToStandard(i)] = `${noteName}.mp3`;
             }
@@ -451,6 +462,17 @@ export class AudioEngine {
         }
 
         this.isLoaded = true;
+    }
+
+    /** Fills the buffers with computed notes, as far apart as the General MIDI samples. */
+    private renderSamples() {
+        if (!this.ctx) return;
+        for (let midi = LOWEST_PIANO_MIDI; midi <= HIGHEST_PIANO_MIDI; midi += SAMPLE_STEP) {
+            const samples = renderChime(midi);
+            const buffer = this.ctx.createBuffer(1, samples.length, CHIME_SAMPLE_RATE);
+            buffer.getChannelData(0).set(samples);
+            this.buffers.set(this.midiToStandard(midi), { buffer, loop: null });
+        }
     }
 
     private midiToStandard(midi: number): string {

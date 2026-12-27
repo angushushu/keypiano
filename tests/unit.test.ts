@@ -732,6 +732,11 @@ test('every theme keeps lit keys and notes distinguishable', () => {
   }
 });
 
+test('the redstone chime has its Chinese and English names', () => {
+  assert.equal(TRANSLATIONS.zh.instruments.redstone_chime, '红石音乐');
+  assert.equal(TRANSLATIONS.en.instruments.redstone_chime, 'Redstone Chime');
+});
+
 test('the piano has 88 keys, each where it is on a real one', () => {
   const white = PIANO_KEYS.filter(key => !key.isBlack);
   const byMidi = new Map(PIANO_KEYS.map(key => [key.midi, key]));
