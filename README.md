@@ -1,6 +1,6 @@
 # KeyPiano
 
-KeyPiano turns a computer keyboard or MIDI keyboard into a polyphonic browser instrument. It is inspired by [FreePiano](https://freepiano.tiwb.com/) and includes an on-screen key map, an 88-key piano, recording, MIDI import/export, practice playback, a metronome, 18 sampled instruments and a synthesised one, and a few short lessons.
+KeyPiano turns a computer keyboard or MIDI keyboard into a polyphonic browser instrument. It is inspired by [FreePiano](https://freepiano.tiwb.com/) and includes an on-screen key map, an 88-key piano, recording, MIDI import/export, Note Block Studio (`.nbs`) import, practice playback, a metronome, 18 sampled instruments and a synthesised one, and a few short lessons.
 
 ![KeyPiano keyboard interface](public/screenshot.jpg)
 
@@ -78,6 +78,8 @@ Recordings store note-on and note-off events, velocity, key mapping, and transpo
 Held notes have no fixed duration limit: their length is the time between note-on and note-off. Sustained instruments use the same events for live input, scheduled playback and piano-roll editing.
 
 MIDI files do not preserve KeyPiano-specific UI state, instrument sample names, sustain-pedal automation, or metronome settings. Imported MIDI is played with the currently selected KeyPiano instrument. KeyPiano records note events rather than microphone or rendered audio.
+
+The import button also reads Note Block Studio songs (`.nbs`, versions 0 to 6). Note blocks have no length, so each note lasts 0.3 seconds, or until the same key repeats. Every pitched block plays with the current instrument, in the octave it has in the song; notes beyond the piano move by octaves, fine tuning is rounded to semitones, and drums are left out. Tempo changers are followed; panning and loops are ignored.
 
 Track name, channel and program number from an imported file are kept and written back out, so a multi-track file survives a round trip instead of collapsing onto one channel. KeyPiano's own recordings normally export as one track on channel 1; nested same-pitch notes may use extra channels to preserve their lengths.
 

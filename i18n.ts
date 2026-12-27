@@ -22,6 +22,7 @@ interface TranslationSet {
   originalSite: string;
   buyCoffee: string;
   importMidi: string;
+  nbsDrumsSkipped: string;
   exportMidi: string;
   settings: string;
   theme: string;
@@ -176,6 +177,8 @@ interface TranslationSet {
   };
   errors: {
     midiParseFailed: string;
+    nbsParseFailed: string;
+    nbsNoNotes: string;
     midiExportFailed: string;
     audioInitFailed: string;
     importDuringRecording: string;
@@ -218,7 +221,8 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
     desktopRemake: 'FreePyano (Python) - Desktop Remake',
     originalSite: 'Original FreePiano Website',
     buyCoffee: 'Buy me a Coffee',
-    importMidi: 'Import MIDI File',
+    importMidi: 'Import MIDI or NBS File',
+    nbsDrumsSkipped: 'Imported without {count} drum hits: KeyPiano plays one pitched instrument at a time.',
     exportMidi: 'Export Recording to MIDI',
     settings: 'Settings',
     theme: 'Theme',
@@ -234,11 +238,11 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
       hands: { right: 'Right hand', left: 'Left hand', both: 'Both hands' },
       starCount: '{count} of 3 stars',
       starGoals: ['Half the notes right', '90% right', 'In time, without waiting'],
-      ownMusic: 'Import a MIDI file to practise your own music', back: 'Back to playing',
+      ownMusic: 'Import a MIDI or NBS file to practise your own music', back: 'Back to playing',
     },
     practice: {
       progress: 'Notes played', accuracy: 'Accuracy', combo: 'Right in a row', bestCombo: 'Best run',
-      mistakes: 'Wrong', missed: 'Missed', restart: 'Start over', exit: 'Stop practising', empty: 'Choose a lesson or import a MIDI file to begin.',
+      mistakes: 'Wrong', missed: 'Missed', restart: 'Start over', exit: 'Stop practising', empty: 'Choose a lesson or import a MIDI or NBS file to begin.',
       finished: 'Finished', newBest: 'New best', nextStar: 'Next star: {goal}', allStars: 'All three stars. This one is yours.',
       again: 'Play it again', next: 'Next lesson', withoutWaiting: 'Again, without waiting for me', withWaiting: 'Again, and wait for me', allLessons: 'All lessons',
     },
@@ -311,7 +315,7 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
     },
     takes: {
       title: 'Recent recordings',
-      empty: 'Recordings and imported MIDI files are saved here automatically.',
+      empty: 'Recordings and imported files are saved here automatically.',
       recordingName: 'Recording {date}',
       notes: '{count} notes',
       notesOne: '{count} note',
@@ -407,9 +411,11 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
     },
     errors: {
       midiParseFailed: 'Failed to parse MIDI file.',
+      nbsParseFailed: 'Could not read this NBS file. It may be damaged or from a newer version of Note Block Studio.',
+      nbsNoNotes: 'This NBS file has only drums or silent notes, so there is nothing to play here.',
       midiExportFailed: 'MIDI export needs more channels for overlapping unisons. Reduce overlapping notes or free a MIDI channel and try again.',
       audioInitFailed: 'Could not load the sounds. Try again, or pick another sample server in Settings.',
-      importDuringRecording: 'Stop recording before importing a MIDI file.',
+      importDuringRecording: 'Stop recording before importing a file.',
       lessonDuringRecording: 'Stop recording before starting a lesson.',
       samplesFailed: '{count} samples failed to load. Using pitch-shift fallback.'
     }
@@ -444,7 +450,8 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
     desktopRemake: 'FreePyano (Python) - 桌面版重制',
     originalSite: 'FreePiano 原版网站',
     buyCoffee: '请我喝杯咖啡',
-    importMidi: '导入 MIDI 文件',
+    importMidi: '导入 MIDI 或 NBS 文件',
+    nbsDrumsSkipped: '已导入，略过了 {count} 个打击乐音符：KeyPiano 一次只用一种有音高的乐器。',
     exportMidi: '导出录音为 MIDI',
     settings: '设置',
     theme: '主题',
@@ -460,11 +467,11 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
       hands: { right: '右手', left: '左手', both: '双手' },
       starCount: '{count} / 3 颗星',
       starGoals: ['弹对一半以上', '准确率 90%', '关闭等待，跟上原速'],
-      ownMusic: '导入 MIDI 文件，练自己想弹的曲子', back: '返回演奏',
+      ownMusic: '导入 MIDI 或 NBS 文件，练自己想弹的曲子', back: '返回演奏',
     },
     practice: {
       progress: '已弹音符', accuracy: '准确率', combo: '连续弹对', bestCombo: '最长连击',
-      mistakes: '弹错', missed: '漏弹', restart: '从头开始', exit: '退出练习', empty: '先选一课，或导入一个 MIDI 文件。',
+      mistakes: '弹错', missed: '漏弹', restart: '从头开始', exit: '退出练习', empty: '先选一课，或导入一个 MIDI 或 NBS 文件。',
       finished: '弹完了', newBest: '新纪录', nextStar: '下一颗星：{goal}', allStars: '三颗星全部拿到，这首已经是你的了。',
       again: '再弹一遍', next: '下一课', withoutWaiting: '关掉等待，再来一遍', withWaiting: '打开等待，慢慢来一遍', allLessons: '全部课程',
     },
@@ -537,7 +544,7 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
     },
     takes: {
       title: '最近的录音',
-      empty: '录音和导入的 MIDI 文件会自动保存在这里。',
+      empty: '录音和导入的文件会自动保存在这里。',
       recordingName: '录音 {date}',
       notes: '{count} 个音',
       notesOne: '{count} 个音',
@@ -633,9 +640,11 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
     },
     errors: {
       midiParseFailed: '无法解析 MIDI 文件。',
+      nbsParseFailed: '无法读取这个 NBS 文件，可能已损坏，或来自更新版本的 Note Block Studio。',
+      nbsNoNotes: '这个 NBS 文件只有打击乐或静音音符，没有可以弹奏的内容。',
       midiExportFailed: '同音重叠需要额外 MIDI 通道。请减少重叠音符或腾出通道后再导出。',
       audioInitFailed: '音色加载失败。请重试，或在设置中切换音源下载线路。',
-      importDuringRecording: '请先停止录音，再导入 MIDI 文件。',
+      importDuringRecording: '请先停止录音，再导入文件。',
       lessonDuringRecording: '请先停止录音，再开始课程。',
       samplesFailed: '{count} 个采样加载失败，已改用变调回退。'
     }
