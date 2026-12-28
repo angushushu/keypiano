@@ -11,6 +11,7 @@ import SettingsPanel from './components/SettingsPanel';
 import InfoModal from './components/InfoModal';
 import TakesPanel from './components/TakesPanel';
 import FingeringCoach from './components/FingeringCoach';
+import TranscriptionStatus from './components/TranscriptionStatus';
 import PianoRoll from './components/PianoRoll';
 import PracticeHud from './components/PracticeHud';
 import LearnView from './components/LearnView';
@@ -21,6 +22,7 @@ import { MetronomeProvider, useMetronome } from './contexts/MetronomeContext';
 import { audioEngine } from './services/audioEngine';
 import { generateMidiFile, parseMidiFile } from './services/midiIO';
 import { NbsEmptyError, parseNbsFile } from './services/nbsIO';
+import { AUDIO_ACCEPT, AudioTooLongError, AudioUnreadableError, MAX_AUDIO_MINUTES, isAudioFile } from './services/audioFile';
 import { getTransposedNote } from './constants';
 import { Loader2, Minimize } from 'lucide-react';
 import { TriggerNote, type RecordedEvent, type MainView, type AutoCaptureMode } from './types';
@@ -30,6 +32,7 @@ import { useKeyboardInput } from './hooks/useKeyboardInput';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { useRecordingState } from './hooks/useRecordingState';
 import { useTakeHistory } from './hooks/useTakeHistory';
+import { useAudioTranscription } from './hooks/useAudioTranscription';
 import { useStoredFlag } from './hooks/useStoredFlag';
 import { useProgress } from './hooks/useProgress';
 import { usePracticeScore, type PracticeSummary } from './hooks/usePracticeScore';
@@ -571,10 +574,47 @@ const AppInner: React.FC = () => {
     void saveEdits(events);
   }, [sessionRef, isPlayingBack, elapsedTime, loadMidiEvents, pausePlayback, recordingDispatch, saveEdits]);
 
+  const showImport = useCallback((events: RecordedEvent[], name: string) => {
+    loadMidiEvents(events, pausePlayback);
+    void saveImport(events, name);
+    // The lesson list does not show the piece, so go where it can be played.
+    if (mainView === 'learn') { setMainView('keyboard'); setIsPracticeMode(true); }
+  }, [loadMidiEvents, pausePlayback, saveImport, mainView, setIsPracticeMode]);
+
+  const { job: transcriptionJob, start: startTranscription, cancel: cancelTranscription } = useAudioTranscription({
+    onDone: (events, name) => {
+      if (events.length === 0) {
+        setToast({ message: t.errors.audioNoNotes, variant: 'warning' });
+        return;
+      }
+      // Never interrupt a recording that was started in the meantime.
+      if (isRecording) {
+        void saveImport(events, name).then(saved => setToast(saved
+          ? { message: t.transcription.savedForLater, variant: 'info' }
+          : { message: t.errors.transcriptionFailed, variant: 'error' }));
+        return;
+      }
+      if (!confirmDiscardUnsavedTake()) return;
+      showImport(events, name);
+      setToast({ message: t.transcription.done.replace('{count}', String(events.length / 2)), variant: 'info' });
+    },
+    onError: error => {
+      const message = error instanceof AudioTooLongError ? t.errors.audioTooLong.replace('{minutes}', String(MAX_AUDIO_MINUTES))
+        : error instanceof AudioUnreadableError ? t.errors.audioUnreadable : t.errors.transcriptionFailed;
+      setToast({ message, variant: 'error' });
+    },
+  });
+
   const handleFileChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file) return;
     if (isRecording) {
       setToast({ message: t.errors.importDuringRecording, variant: 'warning' });
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+    if (isAudioFile(file)) {
+      setToast(null);
+      void startTranscription(file);
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
@@ -586,17 +626,14 @@ const AppInner: React.FC = () => {
     try {
       const buffer = await file.arrayBuffer();
       const { events, skippedDrums } = isNbs ? parseNbsFile(buffer) : { events: parseMidiFile(buffer), skippedDrums: 0 };
-      loadMidiEvents(events, pausePlayback);
-      void saveImport(events, file.name);
-      // The lesson list does not show the piece, so go where it can be played.
-      if (mainView === 'learn') { setMainView('keyboard'); setIsPracticeMode(true); }
+      showImport(events, file.name);
       if (skippedDrums > 0) setToast({ message: t.nbsDrumsSkipped.replace('{count}', String(skippedDrums)), variant: 'info' });
     } catch (error) {
       const nbsMessage = error instanceof NbsEmptyError ? t.errors.nbsNoNotes : t.errors.nbsParseFailed;
       setToast({ message: isNbs ? nbsMessage : t.errors.midiParseFailed, variant: 'error' });
     }
     if (fileInputRef.current) fileInputRef.current.value = '';
-  }, [isRecording, confirmDiscardUnsavedTake, pausePlayback, loadMidiEvents, saveImport, mainView, setIsPracticeMode, setToast, t.errors, t.nbsDrumsSkipped]);
+  }, [isRecording, confirmDiscardUnsavedTake, startTranscription, showImport, setToast, t.errors, t.nbsDrumsSkipped]);
 
   // ─── RENDER ──────────────────────────────────────────────────
   if (isPortraitMobile) {
@@ -609,7 +646,7 @@ const AppInner: React.FC = () => {
 
   return (
     <div className={`${theme.appBg} h-screen w-screen ${theme.toolbarText} flex flex-col overflow-hidden font-sans select-none relative`}>
-      <input type="file" ref={fileInputRef} accept=".mid,.midi,.nbs" onChange={handleFileChange} className="hidden" />
+      <input type="file" ref={fileInputRef} accept={`.mid,.midi,.nbs,${AUDIO_ACCEPT}`} onChange={handleFileChange} className="hidden" />
       {toast && <Toast message={toast.message} variant={toast.variant} dismissLabel={t.dismiss} onDismiss={() => setToast(null)} />}
 
       {isZenMode && (
@@ -677,6 +714,7 @@ const AppInner: React.FC = () => {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col relative min-h-0">
+        {transcriptionJob && <TranscriptionStatus job={transcriptionJob} onCancel={cancelTranscription} />}
         {octaveAdvice && !isPlayingBack && !isRecording && (
           <div role="status" aria-live="polite" className="kp-sheet kp-sheet--note absolute top-3 left-1/2 -translate-x-1/2 z-30">
             <span>

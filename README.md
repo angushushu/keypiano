@@ -1,6 +1,6 @@
 # KeyPiano
 
-KeyPiano turns a computer keyboard or MIDI keyboard into a polyphonic browser instrument. It is inspired by [FreePiano](https://freepiano.tiwb.com/) and includes an on-screen key map, an 88-key piano, recording, MIDI import/export, Note Block Studio (`.nbs`) import, practice playback, a metronome, 18 sampled instruments, and a few short lessons.
+KeyPiano turns a computer keyboard or MIDI keyboard into a polyphonic browser instrument. It is inspired by [FreePiano](https://freepiano.tiwb.com/) and includes an on-screen key map, an 88-key piano, recording, MIDI import/export, Note Block Studio (`.nbs`) import, audio-to-MIDI transcription, practice playback, a metronome, 18 sampled instruments, and a few short lessons.
 
 ![KeyPiano keyboard interface](public/screenshot.jpg)
 
@@ -82,6 +82,14 @@ MIDI files do not preserve KeyPiano-specific UI state, instrument sample names, 
 The import button also reads Note Block Studio songs (`.nbs`, versions 0 to 6). Note blocks have no length, so each note lasts 0.3 seconds, or until the same key repeats. Every pitched block plays with the current instrument, in the octave it has in the song; notes beyond the piano move by octaves, fine tuning is rounded to semitones, and drums are left out. Tempo changers are followed; panning and loops are ignored.
 
 Track name, channel and program number from an imported file are kept and written back out, so a multi-track file survives a round trip instead of collapsing onto one channel. KeyPiano's own recordings normally export as one track on channel 1; nested same-pitch notes may use extra channels to preserve their lengths.
+
+### Audio to MIDI
+
+The import button also takes audio files: MP3, WAV and any other format the browser can decode, up to 15 minutes. KeyPiano writes down the notes, saves them like an imported MIDI file, and the export button turns them into a `.mid`. Everything runs in the browser, in a background worker, and the audio is not uploaded. The first use downloads about 1.5 MB (model and WebAssembly), which is then cached. A four-minute song took about 20 seconds on a desktop computer.
+
+How it works: the audio is resampled to 22.05 kHz mono and cut into overlapping two-second windows (`services/audioWindows.ts`). Spotify's [Basic Pitch](https://github.com/spotify/basic-pitch) model estimates, for each of the 88 keys, when it sounds and when it is struck. `services/noteDecoder.ts` turns these estimates into notes, and `services/transcribedNotes.ts` measures how loud each one is.
+
+Expect to correct the result. On four short test pieces rendered from piano samples with some echo, the F1 score (right pitch, start within 50 ms) was between 0.79 for thick chords and 0.98 for a slow arpeggio. Those tests are easier than real recordings: full mixes with drums and singing come out much rougher, and soft voices are often missed. All instruments end up in one part. The tempo is not detected, so notes keep their time in the recording and do not line up with the bars in Arrange; pedalling is not detected either.
 
 ## Arrange view
 
@@ -167,7 +175,7 @@ Chrome or Edge is recommended when using a physical MIDI keyboard. Audio sample 
 
 ## Privacy
 
-KeyPiano runs in the browser and does not upload performances or practice progress. The site uses Google Analytics to count visits and to record which sample server is chosen and how long its samples take to load (`sample_source_change` and `sample_load` events); nothing you play is sent to it. Selecting the coffee link or a related project opens that external site in a new tab.
+KeyPiano runs in the browser and does not upload performances, practice progress or imported audio. The site uses Google Analytics to count visits and to record which sample server is chosen and how long its samples take to load (`sample_source_change` and `sample_load` events); nothing you play is sent to it. Selecting the coffee link or a related project opens that external site in a new tab.
 
 ## Production build
 
@@ -188,7 +196,7 @@ The production build includes the web app manifest, service worker, scalable app
 
 ## License
 
-MIT — see [LICENSE](LICENSE). That covers the source code only: instrument samples are fetched from third-party hosts at runtime and remain under their own licences.
+MIT — see [LICENSE](LICENSE). That covers the source code only: instrument samples are fetched from third-party hosts at runtime and remain under their own licences. The Basic Pitch model in `public/models/` is by Spotify, under the [Apache License 2.0](public/models/basic-pitch-1.0.1/LICENSE).
 
 ## Changelog
 
