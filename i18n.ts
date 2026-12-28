@@ -23,6 +23,17 @@ interface TranslationSet {
   buyCoffee: string;
   importMidi: string;
   nbsDrumsSkipped: string;
+  /** An audio file being turned into notes. */
+  transcription: {
+    /** `{name}` is replaced by the file name in both. */
+    loading: string;
+    working: string;
+    progress: string;
+    cancel: string;
+    /** `{count}` is replaced by the number of notes. */
+    done: string;
+    savedForLater: string;
+  };
   exportMidi: string;
   settings: string;
   theme: string;
@@ -178,6 +189,11 @@ interface TranslationSet {
     midiParseFailed: string;
     nbsParseFailed: string;
     nbsNoNotes: string;
+    audioUnreadable: string;
+    /** `{minutes}` is replaced by the longest length allowed. */
+    audioTooLong: string;
+    audioNoNotes: string;
+    transcriptionFailed: string;
     midiExportFailed: string;
     audioInitFailed: string;
     importDuringRecording: string;
@@ -220,8 +236,13 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
     desktopRemake: 'FreePyano (Python) - Desktop Remake',
     originalSite: 'Original FreePiano Website',
     buyCoffee: 'Buy me a Coffee',
-    importMidi: 'Import MIDI or NBS File',
+    importMidi: 'Import MIDI, NBS or Audio File',
     nbsDrumsSkipped: 'Imported without {count} drum hits: KeyPiano plays one pitched instrument at a time.',
+    transcription: {
+      loading: 'Opening {name}', working: 'Writing down the notes of {name}', progress: 'Transcription progress', cancel: 'Stop transcribing',
+      done: 'Found {count} notes. Expect some wrong ones; solo piano works best. Correct them in Arrange, then export the MIDI file.',
+      savedForLater: 'The notes of your audio file are ready under Recent recordings.',
+    },
     exportMidi: 'Export Recording to MIDI',
     settings: 'Settings',
     theme: 'Theme',
@@ -237,11 +258,11 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
       hands: { right: 'Right hand', left: 'Left hand', both: 'Both hands' },
       starCount: '{count} of 3 stars',
       starGoals: ['Half the notes right', '90% right', 'In time, without waiting'],
-      ownMusic: 'Import a MIDI or NBS file to practise your own music', back: 'Back to playing',
+      ownMusic: 'Import a MIDI, NBS or audio file to practise your own music', back: 'Back to playing',
     },
     practice: {
       progress: 'Notes played', accuracy: 'Accuracy', combo: 'Right in a row', bestCombo: 'Best run',
-      mistakes: 'Wrong', missed: 'Missed', restart: 'Start over', exit: 'Stop practising', empty: 'Choose a lesson or import a MIDI or NBS file to begin.',
+      mistakes: 'Wrong', missed: 'Missed', restart: 'Start over', exit: 'Stop practising', empty: 'Choose a lesson or import a MIDI, NBS or audio file to begin.',
       finished: 'Finished', newBest: 'New best', nextStar: 'Next star: {goal}', allStars: 'All three stars. This one is yours.',
       again: 'Play it again', next: 'Next lesson', withoutWaiting: 'Again, without waiting for me', withWaiting: 'Again, and wait for me', allLessons: 'All lessons',
     },
@@ -410,6 +431,10 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
       midiParseFailed: 'Failed to parse MIDI file.',
       nbsParseFailed: 'Could not read this NBS file. It may be damaged or from a newer version of Note Block Studio.',
       nbsNoNotes: 'This NBS file has only drums or silent notes, so there is nothing to play here.',
+      audioUnreadable: 'Your browser cannot read this audio file. Try MP3 or WAV.',
+      audioTooLong: 'This audio file is too long. The limit is {minutes} minutes.',
+      audioNoNotes: 'No clear notes were found in this audio file.',
+      transcriptionFailed: 'The audio could not be turned into notes. Check your connection and try again.',
       midiExportFailed: 'MIDI export needs more channels for overlapping unisons. Reduce overlapping notes or free a MIDI channel and try again.',
       audioInitFailed: 'Could not load the sounds. Try again, or pick another sample server in Settings.',
       importDuringRecording: 'Stop recording before importing a file.',
@@ -447,8 +472,13 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
     desktopRemake: 'FreePyano (Python) - 桌面版重制',
     originalSite: 'FreePiano 原版网站',
     buyCoffee: '请我喝杯咖啡',
-    importMidi: '导入 MIDI 或 NBS 文件',
+    importMidi: '导入 MIDI、NBS 或音频文件',
     nbsDrumsSkipped: '已导入，略过了 {count} 个打击乐音符：KeyPiano 一次只用一种有音高的乐器。',
+    transcription: {
+      loading: '正在打开 {name}', working: '正在把 {name} 记成音符', progress: '转写进度', cancel: '停止转写',
+      done: '找到 {count} 个音符。难免有错，钢琴独奏最准：可以在编曲视图里修改，再导出 MIDI。',
+      savedForLater: '音频已转成音符，放在「最近录音」里。',
+    },
     exportMidi: '导出录音为 MIDI',
     settings: '设置',
     theme: '主题',
@@ -464,11 +494,11 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
       hands: { right: '右手', left: '左手', both: '双手' },
       starCount: '{count} / 3 颗星',
       starGoals: ['弹对一半以上', '准确率 90%', '关闭等待，跟上原速'],
-      ownMusic: '导入 MIDI 或 NBS 文件，练自己想弹的曲子', back: '返回演奏',
+      ownMusic: '导入 MIDI、NBS 或音频文件，练自己想弹的曲子', back: '返回演奏',
     },
     practice: {
       progress: '已弹音符', accuracy: '准确率', combo: '连续弹对', bestCombo: '最长连击',
-      mistakes: '弹错', missed: '漏弹', restart: '从头开始', exit: '退出练习', empty: '先选一课，或导入一个 MIDI 或 NBS 文件。',
+      mistakes: '弹错', missed: '漏弹', restart: '从头开始', exit: '退出练习', empty: '先选一课，或导入一个 MIDI、NBS 或音频文件。',
       finished: '弹完了', newBest: '新纪录', nextStar: '下一颗星：{goal}', allStars: '三颗星全部拿到，这首已经是你的了。',
       again: '再弹一遍', next: '下一课', withoutWaiting: '关掉等待，再来一遍', withWaiting: '打开等待，慢慢来一遍', allLessons: '全部课程',
     },
@@ -637,6 +667,10 @@ export const TRANSLATIONS: Record<Language, TranslationSet> = {
       midiParseFailed: '无法解析 MIDI 文件。',
       nbsParseFailed: '无法读取这个 NBS 文件，可能已损坏，或来自更新版本的 Note Block Studio。',
       nbsNoNotes: '这个 NBS 文件只有打击乐或静音音符，没有可以弹奏的内容。',
+      audioUnreadable: '浏览器无法读取这个音频文件，请换成 MP3 或 WAV 试试。',
+      audioTooLong: '这个音频太长了，最长 {minutes} 分钟。',
+      audioNoNotes: '没有在这个音频里听出清楚的音符。',
+      transcriptionFailed: '没能把音频转成音符，请检查网络后重试。',
       midiExportFailed: '同音重叠需要额外 MIDI 通道。请减少重叠音符或腾出通道后再导出。',
       audioInitFailed: '音色加载失败。请重试，或在设置中切换音源下载线路。',
       importDuringRecording: '请先停止录音，再导入文件。',

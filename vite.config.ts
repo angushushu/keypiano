@@ -10,7 +10,18 @@ export default defineConfig({
       registerType: 'autoUpdate',
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,svg,png}'],
+        // Only needed to transcribe audio, so it is fetched on first use, then kept.
+        globIgnores: ['**/transcriptionWorker-*.js'],
         runtimeCaching: [
+          {
+            urlPattern: /\/(models\/.+|assets\/(transcriptionWorker|tfjs-backend-wasm)[^/]*\.(js|wasm))$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'transcription-cache',
+              expiration: { maxEntries: 12 },
+              cacheableResponse: { statuses: [200] }
+            }
+          },
           {
             // Every host in services/sampleSources.ts, so a sample is cached whichever server it came from.
             urlPattern: /^https:\/\/(gleitz\.github\.io|tonejs\.github\.io|raw\.githubusercontent\.com|fastly\.jsdelivr\.net|gcore\.jsdelivr\.net)\/.*\.mp3$/i,

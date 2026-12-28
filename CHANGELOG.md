@@ -10,6 +10,9 @@ Entries before 1.1.0 are summarised from the commit history.
 
 ### Added
 
+- Import of audio files (MP3, WAV and whatever else the browser can decode, up to
+  15 minutes): the notes are written down in the browser by Spotify's Basic Pitch
+  model and can be played, practised, corrected in Arrange and exported as MIDI.
 - Import of Note Block Studio songs (`.nbs`, versions 0 to 6) next to MIDI.
 - Ten more instruments: vintage electric piano, harpsichord, church organ,
   classical guitar, harp, koto, cello, flute, music box and marimba. The

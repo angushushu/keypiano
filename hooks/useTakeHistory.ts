@@ -121,6 +121,7 @@ export function useTakeHistory({
         const id = createTakeId();
         const saved = await save({ id, kind: 'import', name, createdAt: Date.now(), ...summarizeEvents(events), events });
         setCurrentTakeId(saved ? id : null);
+        return saved;
     }, [save]);
 
     const openTake = useCallback(async (id: string) => {
